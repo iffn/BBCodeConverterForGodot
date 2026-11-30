@@ -199,7 +199,7 @@ expand_mode = 1
 layout_mode = 2
 text = "Text Highlight and caret pos"
 
-[node name="Slection overlay display" type="TextureRect" parent="HBoxContainer/DebugPanel/VBoxContainer" unique_id=1316908023]
+[node name="Selection overlay display" type="TextureRect" parent="HBoxContainer/DebugPanel/VBoxContainer" unique_id=1316908023]
 custom_minimum_size = Vector2(500, 300)
 layout_mode = 2
 texture = SubResource("ViewportTexture_blvub")
@@ -230,8 +230,8 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = 2.0
-offset_bottom = 2.0
+offset_right = -1280.0
+offset_bottom = -720.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
@@ -239,7 +239,7 @@ script = ExtResource("3_dbg")
 editor = NodePath("..")
 editor_panel = NodePath("../HBoxContainer/EditorPanel/VBoxContainer/Visible text/Selection")
 text_selection_display = NodePath("../HBoxContainer/DebugPanel/VBoxContainer/Text selection display")
-selection_overlay_display = NodePath("../HBoxContainer/DebugPanel/VBoxContainer/Slection overlay display")
+selection_overlay_display = NodePath("../HBoxContainer/DebugPanel/VBoxContainer/Selection overlay display")
 debug_texture_rect = NodePath("../HBoxContainer/DebugPanel/VBoxContainer/Text selection display")
 info_label = NodePath("../HBoxContainer/DebugPanel2/DebugInfoLabel")
 raw_output = NodePath("../HBoxContainer/EditorPanel/VBoxContainer/LineEdit")
