@@ -6,6 +6,8 @@ const FUTURE_TESTS: Array[String] = [
 ]
 
 const CaretOverlayScript = preload("res://BBCodeConverterForDotNetGodot/ColorIDTest/CaretAndSelectionOverlay.gd")
+const ColorIDMapperScript = preload("res://BBCodeConverterForDotNetGodot/ColorIDTest/ColorIDMapper.gd")
+const HitTestViewportScript = preload("res://BBCodeConverterForDotNetGodot/ColorIDTest/HitTestViewport.gd")
 const RichTextEditorScript = preload("res://BBCodeConverterForDotNetGodot/ColorIDTest/RichTextEditor.gd")
 const TextBufferScript = preload("res://BBCodeConverterForDotNetGodot/ColorIDTest/TextBuffer.gd")
 
@@ -20,7 +22,9 @@ func run_tests() -> Array[Dictionary]:
 		{"name": "undo and redo formatting edits", "run": Callable(self, "_test_undo_redo_formatting")},
 		{"name": "place caret after pasted BBCode", "run": Callable(self, "_test_paste_bbcode_caret")},
 		{"name": "navigate by word and extend selection", "run": Callable(self, "_test_word_navigation")},
-		{"name": "navigate to line boundaries", "run": Callable(self, "_test_line_navigation")}
+		{"name": "navigate to line boundaries", "run": Callable(self, "_test_line_navigation")},
+		{"name": "scan pixels to find adjacent text line", "run": Callable(self, "_test_vertical_line_pixel_scan")},
+		{"name": "locate caret marker in selection overlay", "run": Callable(self, "_test_caret_marker_bounds")}
 	]
 	for test_case in test_cases:
 		assertion_failures.clear()
@@ -148,6 +152,71 @@ func _test_line_navigation() -> bool:
 		Vector2i(13, 22)
 	) and passed
 	return passed
+
+
+func _test_vertical_line_pixel_scan() -> bool:
+	var buffer: TextBuffer = TextBufferScript.new("abcdef")
+	var viewport: HitTestViewport = HitTestViewportScript.new()
+	viewport.text_buffer = buffer
+	var image: Image = Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	image.fill(Color(0, 0, 0, 0))
+
+	var first_character_color: Color = ColorIDMapperScript.get_color_from_index(buffer, 0)
+	var same_line_character_color: Color = ColorIDMapperScript.get_color_from_index(buffer, 1)
+	var current_line_color: Color = ColorIDMapperScript.get_color_from_index(buffer, 2)
+	var next_line_character_color: Color = ColorIDMapperScript.get_color_from_index(buffer, 3)
+	var next_direct_line_color: Color = ColorIDMapperScript.get_color_from_index(buffer, 4)
+	for y in range(2, 6):
+		image.set_pixel(4, y, first_character_color)
+		image.set_pixel(5, y, same_line_character_color)
+	for y in range(9, 13):
+		image.set_pixel(4, y, next_line_character_color)
+		image.set_pixel(8, y, next_direct_line_color)
+	for y in range(2, 6):
+		image.set_pixel(8, y, current_line_color)
+
+	var down_index: int = viewport.get_index_on_adjacent_line_from_image(
+		Vector2(11, 3),
+		1,
+		image
+	)
+	var up_index: int = viewport.get_index_on_adjacent_line_from_image(
+		Vector2(11, 10),
+		-1,
+		image
+	)
+	var direct_down_index: int = viewport.get_index_on_adjacent_line_from_image(
+		Vector2(8, 3),
+		1,
+		image
+	)
+	var direct_up_index: int = viewport.get_index_on_adjacent_line_from_image(
+		Vector2(8, 10),
+		-1,
+		image
+	)
+	var passed: bool = _expect_equal("down skips other characters on same line", down_index, 3)
+	passed = _expect_equal("up skips other characters on same line", up_index, 1) and passed
+	passed = _expect_equal("down follows color change at caret x", direct_down_index, 4) and passed
+	passed = _expect_equal("up follows color change at caret x", direct_up_index, 2) and passed
+	return passed
+
+
+func _test_caret_marker_bounds() -> bool:
+	var caret_overlay: CaretAndSelectionOverlay = CaretOverlayScript.new()
+	var image: Image = Image.create(16, 12, false, Image.FORMAT_RGBA8)
+	image.fill(Color(0, 0, 0, 1))
+	for y in range(3, 7):
+		for x in range(5, 8):
+			image.set_pixel(x, y, Color(1, 0, 1, 1))
+	for y in range(2, 8):
+		image.set_pixel(12, y, Color(0, 0, 1, 1))
+
+	return _expect_equal(
+		"caret marker bounds",
+		caret_overlay._find_caret_marker_bounds(image),
+		Rect2i(5, 3, 3, 4)
+	)
 
 
 func _expect_equal(label: String, actual: Variant, expected: Variant) -> bool:

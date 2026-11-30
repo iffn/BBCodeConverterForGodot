@@ -152,6 +152,93 @@ func get_plain_index_at_position(pos: Vector2) -> int:
 	return ColorIDMapper.get_index_from_color(text_buffer, sampled_color)
 
 
+func get_nearest_plain_index_at_position_from_image(pos: Vector2, img: Image) -> int:
+	if not img or not text_buffer:
+		return -1
+
+	var img_size: Vector2i = img.get_size()
+	var center_x: int = clampi(int(pos.x), 0, img_size.x - 1)
+	var y: int = clampi(int(pos.y), 0, img_size.y - 1)
+	for x_offset in range(img_size.x):
+		var left_x: int = center_x - x_offset
+		if left_x >= 0:
+			var left_index: int = ColorIDMapper.get_index_from_color(
+				text_buffer,
+				img.get_pixel(left_x, y)
+			)
+			if left_index != -1:
+				return left_index
+
+		if x_offset > 0:
+			var right_x: int = center_x + x_offset
+			if right_x < img_size.x:
+				var right_index: int = ColorIDMapper.get_index_from_color(
+					text_buffer,
+					img.get_pixel(right_x, y)
+				)
+				if right_index != -1:
+					return right_index
+	return -1
+
+
+func get_index_on_adjacent_line_from_image(pos: Vector2, direction: int, img: Image) -> int:
+	if not img or not text_buffer:
+		return -1
+
+	var start_y: int = clampi(int(round(pos.y)), 0, img.get_height() - 1)
+	var current_index: int = _get_plain_index_at_position_from_image(pos, img)
+	if current_index == -1:
+		current_index = get_nearest_plain_index_at_position_from_image(pos, img)
+	if current_index == -1:
+		return -1
+
+	var has_seen_current_line: bool = false
+	var has_left_current_line: bool = false
+	for pixel_offset in range(img.get_height()):
+		var scan_y: int = start_y + direction * pixel_offset
+		if scan_y < 0 or scan_y >= img.get_height():
+			break
+
+		var index_at_x: int = _get_plain_index_at_position_from_image(
+			Vector2(pos.x, scan_y),
+			img
+		)
+		if index_at_x != -1 and index_at_x != current_index:
+			return index_at_x
+
+		var row_index: int = _get_first_plain_index_on_row_from_image(scan_y, img)
+		if row_index == -1:
+			if has_seen_current_line:
+				has_left_current_line = true
+			continue
+
+		if has_left_current_line:
+			var nearest_index: int = get_nearest_plain_index_at_position_from_image(
+				Vector2(pos.x, scan_y),
+				img
+			)
+			return nearest_index if nearest_index != -1 else row_index
+		has_seen_current_line = true
+	return -1
+
+
+func _get_plain_index_at_position_from_image(pos: Vector2, img: Image) -> int:
+	var px: int = clampi(int(pos.x), 0, img.get_width() - 1)
+	var py: int = clampi(int(pos.y), 0, img.get_height() - 1)
+	return ColorIDMapper.get_index_from_color(text_buffer, img.get_pixel(px, py))
+
+
+func _get_first_plain_index_on_row_from_image(y: int, img: Image) -> int:
+	for x in range(img.get_width()):
+		var plain_index: int = ColorIDMapper.get_index_from_color(
+			text_buffer,
+			img.get_pixel(x, y)
+		)
+		if plain_index != -1:
+			return plain_index
+	return -1
+
+
 ## Locates caret position and dynamic character height for a given plain index
 func get_caret_position_from_index(idx: int, preferred_x: float = -1.0) -> Dictionary:
 	var default_height: float = _get_font_height()

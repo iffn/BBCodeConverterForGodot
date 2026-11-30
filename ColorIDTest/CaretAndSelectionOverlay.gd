@@ -28,6 +28,7 @@ var preferred_x: float = -1.0
 
 var _is_dragging: bool = false
 var _word_character_regex: RegEx
+var _caret_marker_after_caret: bool = false
 
 
 func _ready() -> void:
@@ -162,23 +163,68 @@ func _move_caret_to_line_boundary(to_end: bool, shift_pressed: bool) -> void:
 
 
 func _move_caret_vertical(direction: int) -> void:
-	if not hit_test_viewport or not text_buffer:
+	if not hit_test_viewport or not text_buffer or not mask_label:
 		return
 
-	var current_info: Dictionary = hit_test_viewport.get_caret_position_from_index(caret_index)
-	var current_pos: Vector2 = current_info.position
-	var line_height: float = current_info.height
+	await RenderingServer.frame_post_draw
+	var marker_viewport: Viewport = mask_label.get_viewport()
+	if not marker_viewport:
+		return
+	var marker_texture: ViewportTexture = marker_viewport.get_texture()
+	if not marker_texture:
+		return
+	var marker_image: Image = marker_texture.get_image()
+	if not marker_image:
+		return
+
+	var marker_bounds: Rect2i = _find_caret_marker_bounds(marker_image)
+	if marker_bounds.size.x <= 0 or marker_bounds.size.y <= 0:
+		return
+
+	var caret_edge_x: float
+	if _caret_marker_after_caret:
+		caret_edge_x = float(marker_bounds.position.x)
+	else:
+		caret_edge_x = float(marker_bounds.end.x - 1)
 
 	if preferred_x < 0.0:
-		preferred_x = current_pos.x
+		preferred_x = caret_edge_x
 
-	var target_y: float = current_pos.y + (line_height * 0.5) + (line_height * direction)
-	var sample_pos := Vector2(preferred_x, target_y)
+	var viewport_texture: ViewportTexture = hit_test_viewport.get_texture()
+	if not viewport_texture:
+		return
+	var image: Image = viewport_texture.get_image()
+	if not image:
+		return
 
-	var target_idx: int = hit_test_viewport.get_plain_index_at_position(sample_pos)
+	var target_idx: int = hit_test_viewport.get_index_on_adjacent_line_from_image(
+		Vector2(preferred_x, marker_bounds.position.y + marker_bounds.size.y * 0.5),
+		direction,
+		image
+	)
 	if target_idx != -1:
 		caret_index = target_idx
 		_update_mask_text()
+
+
+func _find_caret_marker_bounds(image: Image) -> Rect2i:
+	var min_x: int = image.get_width()
+	var min_y: int = image.get_height()
+	var max_x: int = -1
+	var max_y: int = -1
+
+	for y in range(image.get_height()):
+		for x in range(image.get_width()):
+			var pixel: Color = image.get_pixel(x, y)
+			if pixel.r > 0.7 and pixel.g < 0.25:
+				min_x = min(min_x, x)
+				min_y = min(min_y, y)
+				max_x = max(max_x, x)
+				max_y = max(max_y, y)
+
+	if max_x < min_x or max_y < min_y:
+		return Rect2i()
+	return Rect2i(min_x, min_y, max_x - min_x + 1, max_y - min_y + 1)
 
 
 func _handle_selection_anchor(shift_pressed: bool) -> void:
@@ -343,6 +389,7 @@ func _mask_segment(value: String, color: String) -> String:
 
 
 func _set_caret_marker_after(marker_after_caret: bool) -> void:
+	_caret_marker_after_caret = marker_after_caret
 	var overlay_material: ShaderMaterial = material as ShaderMaterial
 	if overlay_material:
 		overlay_material.set_shader_parameter("caret_marker_after_caret", marker_after_caret)
