@@ -56,6 +56,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key_event := event as InputEventKey
 	var ctrl: bool = key_event.ctrl_pressed or key_event.meta_pressed
 
+	if ctrl and key_event.keycode == KEY_C:
+		_copy_selection_to_clipboard()
+		get_viewport().set_input_as_handled()
+		return
+	elif ctrl and key_event.keycode == KEY_V:
+		_paste_from_clipboard(key_event.shift_pressed)
+		get_viewport().set_input_as_handled()
+		return
+
 	if ctrl and key_event.keycode == KEY_Z:
 		if key_event.shift_pressed:
 			redo()
@@ -114,7 +123,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-func _handle_text_input(text_to_insert: String) -> void:
+func _handle_text_input(text_to_insert: String, inserted_plain_length: int = -1) -> void:
 	var history_state: Dictionary = _capture_history_state()
 	var sel: Vector2i = overlay.get_selection_range()
 	var insert_idx: int = overlay.caret_index
@@ -125,7 +134,9 @@ func _handle_text_input(text_to_insert: String) -> void:
 		overlay.clear_selection()
 
 	text_buffer.insert_text_at_plain_index(insert_idx, text_to_insert)
-	overlay.set_caret_index(insert_idx + text_to_insert.length())
+	if inserted_plain_length < 0:
+		inserted_plain_length = text_to_insert.length()
+	overlay.set_caret_index(insert_idx + inserted_plain_length)
 	_commit_history_action(history_state)
 
 
@@ -240,6 +251,34 @@ func get_active_formatting() -> Array[String]:
 	if not overlay or not text_buffer:
 		return []
 	return text_buffer.get_active_tags_at_index(overlay.caret_index)
+
+
+func _copy_selection_to_clipboard() -> void:
+	if not text_buffer or not overlay:
+		return
+	var selection: Vector2i = overlay.get_selection_range()
+	if selection.x == selection.y:
+		return
+	DisplayServer.clipboard_set(
+		text_buffer.get_bbcode_for_plain_range(selection.x, selection.y)
+	)
+
+
+func _paste_from_clipboard(plain_text_only: bool) -> void:
+	if not text_buffer or not overlay:
+		return
+
+	var pasted_text: String = DisplayServer.clipboard_get()
+	if pasted_text.is_empty():
+		return
+	if plain_text_only:
+		pasted_text = TextBuffer.new(pasted_text).plain_text
+		pasted_text = pasted_text.replace("[", "\\[").replace("]", "\\]")
+	if pasted_text.is_empty():
+		return
+
+	var inserted_plain_length: int = TextBuffer.new(pasted_text).plain_text.length()
+	_handle_text_input(pasted_text, inserted_plain_length)
 
 
 func undo() -> void:

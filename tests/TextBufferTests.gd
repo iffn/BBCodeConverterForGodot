@@ -17,7 +17,8 @@ func run_tests() -> Array[Dictionary]:
 		{"name": "detect mixed font sizes in a selection", "run": Callable(self, "_test_mixed_font_sizes")},
 		{"name": "use the default font size for plain text", "run": Callable(self, "_test_default_font_size")},
 		{"name": "apply one size to a mixed selection", "run": Callable(self, "_test_apply_font_size_to_range")},
-		{"name": "replace mixed font sizes without redundant tags", "run": Callable(self, "_test_replace_mixed_font_sizes")}
+		{"name": "replace mixed font sizes without redundant tags", "run": Callable(self, "_test_replace_mixed_font_sizes")},
+		{"name": "extract balanced BBCode for a selection", "run": Callable(self, "_test_extract_bbcode_selection")}
 	]
 	for test_case in test_cases:
 		assertion_failures.clear()
@@ -119,6 +120,18 @@ func _test_replace_mixed_font_sizes() -> bool:
 		"selected range has one font size",
 		buffer.get_font_size_for_range(selection_start, selection_end, 16),
 		16
+	) and passed
+	return passed
+
+
+func _test_extract_bbcode_selection() -> bool:
+	var buffer: TextBuffer = TextBuffer.new("[b]ab[i]cd[/i]ef[/b]g")
+	var fragment: String = buffer.get_bbcode_for_plain_range(1, 5)
+	var passed: bool = _expect_equal("formatted fragment", fragment, "[b]b[i]cd[/i]e[/b]")
+	passed = _expect_equal(
+		"fragment plain text",
+		TextBuffer.new(fragment).plain_text,
+		"bcde"
 	) and passed
 	return passed
 

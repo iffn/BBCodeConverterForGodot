@@ -107,6 +107,33 @@ func raw_to_plain_index(raw_idx: int) -> int:
 	return plain_text.length()
 
 
+## Returns a balanced BBCode fragment for a plain-text selection.
+func get_bbcode_for_plain_range(start_plain: int, end_plain: int) -> String:
+	if start_plain < 0 or end_plain > plain_text.length() or start_plain >= end_plain:
+		return ""
+
+	var parsed: Dictionary = BBCodeUtility._parse_bbcode_units(raw_text)
+	var plain_units: Array[Dictionary] = parsed["units"]
+	if end_plain > plain_units.size():
+		return ""
+
+	var first_stack: Array[Dictionary] = plain_units[start_plain]["stack"]
+	var result: String = ""
+	for tag in first_stack:
+		result += str(tag["open_tag"])
+
+	for plain_idx in range(start_plain, end_plain):
+		var unit: Dictionary = plain_units[plain_idx]
+		if plain_idx > start_plain:
+			result += str(unit["prefix_markup"])
+		result += str(unit["raw_text"])
+
+	var last_stack: Array[Dictionary] = plain_units[end_plain - 1]["stack"]
+	for tag_idx in range(last_stack.size() - 1, -1, -1):
+		result += str(last_stack[tag_idx]["close_tag"])
+	return result
+
+
 ## Inserts text at a specific plain-text index and updates chunk mappings
 func insert_text_at_plain_index(plain_index: int, new_text: String) -> void:
 	if plain_index < 0 or plain_index > plain_text.length():

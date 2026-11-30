@@ -17,7 +17,8 @@ func run_tests() -> Array[Dictionary]:
 	results.clear()
 	var test_cases: Array[Dictionary] = [
 		{"name": "undo and redo text replacement", "run": Callable(self, "_test_undo_redo_text_replacement")},
-		{"name": "undo and redo formatting edits", "run": Callable(self, "_test_undo_redo_formatting")}
+		{"name": "undo and redo formatting edits", "run": Callable(self, "_test_undo_redo_formatting")},
+		{"name": "place caret after pasted BBCode", "run": Callable(self, "_test_paste_bbcode_caret")}
 	]
 	for test_case in test_cases:
 		assertion_failures.clear()
@@ -86,6 +87,24 @@ func _test_undo_redo_formatting() -> bool:
 	) and passed
 	editor.redo()
 	passed = _expect_equal("redo restores formatting", buffer.raw_text, "[b]plain[/b]") and passed
+	return passed
+
+
+func _test_paste_bbcode_caret() -> bool:
+	var buffer: TextBuffer = TextBufferScript.new("abc")
+	var caret_overlay: CaretAndSelectionOverlay = CaretOverlayScript.new()
+	caret_overlay.setup(buffer)
+	caret_overlay.set_caret_index(1)
+
+	var editor: RichTextEditor = RichTextEditorScript.new()
+	editor.text_buffer = buffer
+	editor.overlay = caret_overlay
+	var pasted_bbcode: String = "[b]XY[/b]"
+	var pasted_length: int = TextBufferScript.new(pasted_bbcode).plain_text.length()
+	editor._handle_text_input(pasted_bbcode, pasted_length)
+
+	var passed: bool = _expect_equal("pasted plain text", buffer.plain_text, "aXYbc")
+	passed = _expect_equal("caret after pasted text", caret_overlay.caret_index, 3) and passed
 	return passed
 
 
