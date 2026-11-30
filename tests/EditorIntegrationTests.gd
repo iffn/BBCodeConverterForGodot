@@ -24,7 +24,8 @@ func run_tests() -> Array[Dictionary]:
 		{"name": "navigate by word and extend selection", "run": Callable(self, "_test_word_navigation")},
 		{"name": "navigate to line boundaries", "run": Callable(self, "_test_line_navigation")},
 		{"name": "scan pixels to find adjacent text line", "run": Callable(self, "_test_vertical_line_pixel_scan")},
-		{"name": "locate caret marker in selection overlay", "run": Callable(self, "_test_caret_marker_bounds")}
+		{"name": "locate caret marker in selection overlay", "run": Callable(self, "_test_caret_marker_bounds")},
+		{"name": "select all plain text", "run": Callable(self, "_test_select_all_text")}
 	]
 	for test_case in test_cases:
 		assertion_failures.clear()
@@ -216,6 +217,20 @@ func _test_caret_marker_bounds() -> bool:
 		"caret marker bounds",
 		caret_overlay._find_caret_marker_bounds(image),
 		Rect2i(5, 3, 3, 4)
+	)
+
+
+func _test_select_all_text() -> bool:
+	var buffer: TextBuffer = TextBufferScript.new("[b]some[/b] [i]text[/i]")
+	var caret_overlay: CaretAndSelectionOverlay = CaretOverlayScript.new()
+	caret_overlay.setup(buffer)
+	caret_overlay.set_caret_index(2)
+	caret_overlay._select_all_text()
+
+	return _expect_equal(
+		"select all range",
+		caret_overlay.get_selection_range(),
+		Vector2i(0, buffer.plain_text.length())
 	)
 
 

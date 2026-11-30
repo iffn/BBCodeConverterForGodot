@@ -73,7 +73,10 @@ func _gui_input(event: InputEvent) -> void:
 
 func _handle_navigation_keys(event: InputEventKey) -> void:
 	var word_modifier: bool = event.ctrl_pressed or event.meta_pressed
-	if event.keycode == KEY_LEFT:
+	if word_modifier and event.keycode == KEY_A:
+		_select_all_text()
+		accept_event()
+	elif event.keycode == KEY_LEFT:
 		_move_caret_horizontally(-1, word_modifier, event.shift_pressed)
 		accept_event()
 	elif event.keycode == KEY_RIGHT:
@@ -94,6 +97,14 @@ func _handle_navigation_keys(event: InputEventKey) -> void:
 		_handle_selection_anchor(event.shift_pressed)
 		_move_caret_vertical(1)
 		accept_event()
+
+
+func _select_all_text() -> void:
+	if not text_buffer:
+		return
+	selection_anchor = 0
+	set_caret_index(text_buffer.plain_text.length())
+	_reset_preferred_x()
 
 
 func _move_caret_horizontally(direction: int, by_word: bool, shift_pressed: bool) -> void:
