@@ -271,6 +271,7 @@ func _paste_from_clipboard(plain_text_only: bool) -> void:
 	var pasted_text: String = DisplayServer.clipboard_get()
 	if pasted_text.is_empty():
 		return
+	pasted_text = _normalize_clipboard_newlines(pasted_text)
 	if plain_text_only:
 		pasted_text = TextBuffer.new(pasted_text).plain_text
 		pasted_text = pasted_text.replace("[", "\\[").replace("]", "\\]")
@@ -279,6 +280,10 @@ func _paste_from_clipboard(plain_text_only: bool) -> void:
 
 	var inserted_plain_length: int = TextBuffer.new(pasted_text).plain_text.length()
 	_handle_text_input(pasted_text, inserted_plain_length)
+
+
+func _normalize_clipboard_newlines(text: String) -> String:
+	return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 func undo() -> void:

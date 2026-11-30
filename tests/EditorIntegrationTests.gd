@@ -21,6 +21,7 @@ func run_tests() -> Array[Dictionary]:
 		{"name": "undo and redo text replacement", "run": Callable(self, "_test_undo_redo_text_replacement")},
 		{"name": "undo and redo formatting edits", "run": Callable(self, "_test_undo_redo_formatting")},
 		{"name": "place caret after pasted BBCode", "run": Callable(self, "_test_paste_bbcode_caret")},
+		{"name": "paste CRLF clipboard text as single line breaks", "run": Callable(self, "_test_paste_crlf_clipboard_text")},
 		{"name": "navigate by word and extend selection", "run": Callable(self, "_test_word_navigation")},
 		{"name": "navigate to line boundaries", "run": Callable(self, "_test_line_navigation")},
 		{"name": "scan pixels to find adjacent text line", "run": Callable(self, "_test_vertical_line_pixel_scan")},
@@ -112,6 +113,35 @@ func _test_paste_bbcode_caret() -> bool:
 
 	var passed: bool = _expect_equal("pasted plain text", buffer.plain_text, "aXYbc")
 	passed = _expect_equal("caret after pasted text", caret_overlay.caret_index, 3) and passed
+	return passed
+
+
+func _test_paste_crlf_clipboard_text() -> bool:
+	var source_buffer: TextBuffer = TextBufferScript.new("[b]first\nsecond[/b]")
+	var clipboard_text: String = source_buffer.get_bbcode_for_plain_range(
+		0,
+		source_buffer.plain_text.length()
+	).replace("\n", "\r\n")
+
+	var pasted_buffer: TextBuffer = TextBufferScript.new("X")
+	var caret_overlay: CaretAndSelectionOverlay = CaretOverlayScript.new()
+	caret_overlay.setup(pasted_buffer)
+	caret_overlay.set_caret_index(1)
+
+	var editor: RichTextEditor = RichTextEditorScript.new()
+	editor.text_buffer = pasted_buffer
+	editor.overlay = caret_overlay
+	var normalized_text: String = editor._normalize_clipboard_newlines(clipboard_text)
+	var inserted_length: int = TextBufferScript.new(normalized_text).plain_text.length()
+	editor._handle_text_input(normalized_text, inserted_length)
+
+	var passed: bool = _expect_equal("pasted multiline text", pasted_buffer.plain_text, "Xfirst\nsecond")
+	passed = _expect_equal(
+		"pasted BBCode line endings",
+		pasted_buffer.raw_text,
+		"X[b]first\nsecond[/b]"
+	) and passed
+	passed = _expect_equal("pasted line-break count", pasted_buffer.plain_text.count("\n"), 1) and passed
 	return passed
 
 
