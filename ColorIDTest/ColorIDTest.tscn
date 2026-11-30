@@ -46,7 +46,7 @@ viewport_path = NodePath("Text selection")
 [sub_resource type="ViewportTexture" id="ViewportTexture_blvub"]
 viewport_path = NodePath("Selection overlay")
 
-[node name="ColorIdTest" type="Control" unique_id=458935336 node_paths=PackedStringArray("visible_label", "hit_test_viewport", "overlay")]
+[node name="ColorIdTest" type="Control" unique_id=458935336 node_paths=PackedStringArray("visible_label", "hit_test_viewport", "overlay", "font_size_input")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -57,6 +57,7 @@ script = ExtResource("2_4qbpd")
 visible_label = NodePath("HBoxContainer/EditorPanel/VBoxContainer/Visible text")
 hit_test_viewport = NodePath("Text selection")
 overlay = NodePath("HBoxContainer/EditorPanel/VBoxContainer/Visible text/Selection")
+font_size_input = NodePath("HBoxContainer/EditorPanel/VBoxContainer/FontSizeControls/FontSizeInput")
 
 [node name="HBoxContainer" type="HBoxContainer" parent="." unique_id=126476793]
 layout_mode = 1
@@ -141,6 +142,21 @@ icon = ExtResource("15_implj")
 [node name="History" parent="HBoxContainer/EditorPanel/VBoxContainer/Tools" unique_id=1336660461 instance=ExtResource("2_qkvdn")]
 layout_mode = 2
 icon = ExtResource("6_pcwyy")
+
+[node name="FontSizeControls" type="HBoxContainer" parent="HBoxContainer/EditorPanel/VBoxContainer" unique_id=1067890451]
+layout_mode = 2
+
+[node name="FontSizeLabel" type="Label" parent="HBoxContainer/EditorPanel/VBoxContainer/FontSizeControls" unique_id=1035621397]
+layout_mode = 2
+text = "Font size"
+
+[node name="FontSizeInput" type="LineEdit" parent="HBoxContainer/EditorPanel/VBoxContainer/FontSizeControls" unique_id=1557217018]
+custom_minimum_size = Vector2(64, 0)
+layout_mode = 2
+max_length = 3
+placeholder_text = "Mixed"
+text = "16"
+tooltip_text = "Font size in points. Mixed sizes are shown as blank."
 
 [node name="Visible text" type="RichTextLabel" parent="HBoxContainer/EditorPanel/VBoxContainer" unique_id=250519507]
 custom_minimum_size = Vector2(500, 300)

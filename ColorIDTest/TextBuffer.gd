@@ -205,6 +205,129 @@ func get_active_tags_at_index(plain_idx: int) -> Array[String]:
 	return active_tags
 
 
+func get_font_size_at_plain_index(plain_idx: int, default_font_size: int) -> int:
+	if plain_idx < 0 or plain_idx >= plain_text.length():
+		return default_font_size
+
+	var raw_idx: int = plain_to_raw_map[plain_idx]
+	var font_size_stack: Array[int] = []
+	var index: int = 0
+	while index < raw_idx:
+		if (
+			raw_text[index] == "\\"
+			and index + 1 < raw_idx
+			and raw_text[index + 1] in ["[", "]"]
+		):
+			index += 2
+			continue
+		if raw_text[index] != "[":
+			index += 1
+			continue
+
+		var tag_end: int = raw_text.find("]", index + 1)
+		if tag_end == -1 or tag_end >= raw_idx:
+			break
+		var tag_content: String = raw_text.substr(index + 1, tag_end - index - 1).strip_edges()
+		var is_closing: bool = tag_content.begins_with("/")
+		if is_closing:
+			tag_content = tag_content.substr(1).strip_edges()
+		var separator: int = tag_content.find("=")
+		var tag_name: String = (
+			tag_content.substr(0, separator if separator != -1 else tag_content.length())
+			.strip_edges()
+			.to_lower()
+		)
+		if tag_name == "font_size":
+			if is_closing:
+				if not font_size_stack.is_empty():
+					font_size_stack.pop_back()
+			elif separator != -1:
+				var size_text: String = tag_content.substr(separator + 1).strip_edges()
+				if size_text.is_valid_int():
+					font_size_stack.append(int(size_text))
+		index = tag_end + 1
+
+	if font_size_stack.is_empty():
+		return default_font_size
+	return font_size_stack.back()
+
+
+func get_font_size_for_range(start_plain: int, end_plain: int, default_font_size: int) -> int:
+	if start_plain < 0 or end_plain > plain_text.length() or start_plain >= end_plain:
+		return -1
+
+	var font_size_stack: Array[int] = []
+	var plain_idx: int = 0
+	var raw_idx: int = 0
+	var in_tag: bool = false
+	var tag_content: String = ""
+	var range_font_size: int = -1
+	while raw_idx < raw_text.length() and plain_idx < end_plain:
+		if (
+			raw_text[raw_idx] == "\\"
+			and raw_idx + 1 < raw_text.length()
+			and raw_text[raw_idx + 1] in ["[", "]"]
+		):
+			if not in_tag and plain_idx >= start_plain:
+				var current_size: int = _get_active_font_size(font_size_stack, default_font_size)
+				if range_font_size == -1:
+					range_font_size = current_size
+				elif current_size != range_font_size:
+					return -1
+			if not in_tag:
+				plain_idx += 1
+			raw_idx += 2
+			continue
+
+		if raw_text[raw_idx] == "[":
+			in_tag = true
+			tag_content = ""
+		elif raw_text[raw_idx] == "]":
+			if in_tag:
+				_update_font_size_stack(tag_content, font_size_stack)
+			in_tag = false
+		elif in_tag:
+			tag_content += raw_text[raw_idx]
+		else:
+			if plain_idx >= start_plain:
+				var current_size: int = _get_active_font_size(font_size_stack, default_font_size)
+				if range_font_size == -1:
+					range_font_size = current_size
+				elif current_size != range_font_size:
+					return -1
+			plain_idx += 1
+		raw_idx += 1
+	return range_font_size
+
+
+func _get_active_font_size(font_size_stack: Array[int], default_font_size: int) -> int:
+	if font_size_stack.is_empty():
+		return default_font_size
+	return font_size_stack.back()
+
+
+func _update_font_size_stack(tag_content: String, font_size_stack: Array[int]) -> void:
+	var content: String = tag_content.strip_edges()
+	var is_closing: bool = content.begins_with("/")
+	if is_closing:
+		content = content.substr(1).strip_edges()
+	var separator: int = content.find("=")
+	var tag_name: String = (
+		content.substr(0, separator if separator != -1 else content.length())
+		.strip_edges()
+		.to_lower()
+	)
+	if tag_name != "font_size":
+		return
+	if is_closing:
+		if not font_size_stack.is_empty():
+			font_size_stack.pop_back()
+	elif separator != -1:
+		var size_text: String = content.substr(separator + 1).strip_edges()
+		if size_text.is_valid_int():
+			font_size_stack.append(int(size_text))
+
+
 ## Translates a flat character ID directly into its plain-text index
 func get_plain_index_from_flat_id(flat_id: int) -> int:
 	if flat_id_to_plain_index.has(flat_id):

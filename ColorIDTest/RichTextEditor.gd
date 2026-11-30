@@ -12,17 +12,27 @@ extends Control
 @export var hit_test_viewport: HitTestViewport
 @export var overlay: CaretAndSelectionOverlay
 @export var scroll_bar: VScrollBar
+@export var font_size_input: LineEdit
 
 var text_buffer: TextBuffer
+
+const DEFAULT_FONT_SIZE: int = 16
+const MIN_FONT_SIZE: int = 1
+const MAX_FONT_SIZE: int = 512
 
 
 func _ready() -> void:
 	text_buffer = TextBuffer.new()
 
+	if font_size_input:
+		font_size_input.text_submitted.connect(_on_font_size_submitted)
+		font_size_input.focus_exited.connect(_on_font_size_focus_exited)
+
 	if hit_test_viewport:
 		hit_test_viewport.setup(text_buffer)
 
 	if overlay:
+		overlay.selection_changed.connect(_on_overlay_selection_changed)
 		overlay.setup(text_buffer)
 
 	if scroll_bar:
@@ -32,6 +42,7 @@ func _ready() -> void:
 		text_buffer.set_raw_text(visible_label.text)
 
 	text_buffer.text_changed.connect(_on_buffer_text_changed)
+	_refresh_font_size_input()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -134,6 +145,27 @@ func apply_tag_to_selection(tag_name: String) -> void:
 	_apply_new_selection(new_sel)
 
 
+func apply_font_size(font_size: int) -> void:
+	if not overlay or not text_buffer:
+		return
+	if font_size < MIN_FONT_SIZE or font_size > MAX_FONT_SIZE:
+		push_warning("Font size must be between %d and %d." % [MIN_FONT_SIZE, MAX_FONT_SIZE])
+		_refresh_font_size_input(true)
+		return
+	if _get_current_font_size() == font_size:
+		_refresh_font_size_input(true)
+		return
+
+	var selection: Vector2i = overlay.get_selection_range()
+	var new_selection: Vector2i = text_buffer.toggle_tag_on_range(
+		selection.x,
+		selection.y,
+		"font_size=%d" % font_size
+	)
+	_apply_new_selection(new_selection)
+	_refresh_font_size_input(true)
+
+
 func add_list_layer() -> void:
 	if not overlay or not text_buffer:
 		return
@@ -197,6 +229,68 @@ func _on_buffer_text_changed() -> void:
 
 	if overlay:
 		overlay.queue_redraw()
+	_refresh_font_size_input()
+
+
+func _get_current_font_size() -> int:
+	if not overlay or not text_buffer:
+		return DEFAULT_FONT_SIZE
+
+	var default_font_size: int = DEFAULT_FONT_SIZE
+	if visible_label:
+		var theme_font_size: int = visible_label.get_theme_font_size("normal_font_size")
+		if theme_font_size > 0:
+			default_font_size = theme_font_size
+
+	var selection: Vector2i = overlay.get_selection_range()
+	if selection.x != selection.y:
+		return text_buffer.get_font_size_for_range(
+			selection.x,
+			selection.y,
+			default_font_size
+		)
+
+	if text_buffer.plain_text.is_empty():
+		return default_font_size
+	var index: int = overlay.caret_index
+	if index >= text_buffer.plain_text.length():
+		index = text_buffer.plain_text.length() - 1
+	return text_buffer.get_font_size_at_plain_index(index, default_font_size)
+
+
+func _refresh_font_size_input(allow_when_focused: bool = false) -> void:
+	if not font_size_input or not text_buffer:
+		return
+	if font_size_input.has_focus() and not allow_when_focused:
+		return
+
+	var current_size: int = _get_current_font_size()
+	if current_size == -1:
+		font_size_input.text = ""
+		font_size_input.placeholder_text = "Mixed"
+	else:
+		font_size_input.text = str(current_size)
+		font_size_input.placeholder_text = ""
+
+
+func _on_overlay_selection_changed() -> void:
+	_refresh_font_size_input()
+
+
+func _on_font_size_submitted(value: String) -> void:
+	var size_text: String = value.strip_edges()
+	if not size_text.is_valid_int():
+		push_warning("Enter a font size between %d and %d." % [MIN_FONT_SIZE, MAX_FONT_SIZE])
+		_refresh_font_size_input(true)
+		return
+	apply_font_size(int(size_text))
+
+
+func _on_font_size_focus_exited() -> void:
+	if not font_size_input or font_size_input.text.strip_edges().is_empty():
+		_refresh_font_size_input(true)
+		return
+	_on_font_size_submitted(font_size_input.text)
 
 
 func _on_scroll_changed(value: float) -> void:

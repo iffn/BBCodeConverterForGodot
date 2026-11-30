@@ -1,6 +1,8 @@
 class_name CaretAndSelectionOverlay
 extends Control
 
+signal selection_changed
+
 const MASK_BLACK := "#000000"
 const MASK_BLUE := "#0000FF"
 const MASK_RED := "#FF0000"
@@ -29,6 +31,8 @@ var _is_dragging: bool = false
 
 func _ready() -> void:
 	focus_mode = FOCUS_ALL
+	if mask_label:
+		mask_label.add_theme_color_override("default_color", Color.BLACK)
 
 
 func setup(buffer: TextBuffer) -> void:
@@ -48,6 +52,7 @@ func _gui_input(event: InputEvent) -> void:
 					selection_anchor = caret_index
 				elif not event.shift_pressed:
 					selection_anchor = -1
+				_update_mask_text()
 				_is_dragging = true
 		else:
 			_is_dragging = false
@@ -150,7 +155,11 @@ func _update_mask_text() -> void:
 	var sel_range: Vector2i = get_selection_range()
 	var start_idx: int = sel_range.x
 	var end_idx: int = sel_range.y
-	var bbcode: String = ""
+	var mask_colors: Array[String] = []
+	mask_colors.resize(full_text.length())
+	mask_colors.fill(MASK_BLACK)
+	var marker_before_index: int = -1
+	var marker_after_index: int = -1
 	var caret_at_start: bool = (selection_anchor != -1 and caret_index < selection_anchor)
 	var draw_caret: bool = has_focus()
 
@@ -158,56 +167,107 @@ func _update_mask_text() -> void:
 		if full_text.is_empty():
 			_set_caret_marker_after(true)
 			if draw_caret:
-				bbcode = _mask_segment(" ", MASK_RED)
+				mask_label.text = (
+					BBCodeUtility.strip_color_tags(text_buffer.raw_text)
+					+ _mask_segment(" ", MASK_RED)
+				)
+				selection_changed.emit()
+				return
 		elif caret_index == 0:
 			_set_caret_marker_after(true)
 			if draw_caret:
 				if full_text.substr(0, 1) == "\n":
-					bbcode = _mask_segment(" ", MASK_RED) + _mask_segment("\n", MASK_BLACK)
+					marker_before_index = 0
 				else:
-					bbcode = _mask_segment(full_text.substr(0, 1), MASK_RED)
+					mask_colors[0] = MASK_RED
 		elif full_text.substr(caret_index - 1, 1) == "\n":
 			_set_caret_marker_after(true)
 			if draw_caret:
-				bbcode = _mask_segment(full_text.substr(0, caret_index), MASK_BLACK)
-				bbcode += _mask_segment(" ", MASK_RED)
+				marker_after_index = caret_index - 1
 		else:
 			_set_caret_marker_after(false)
-			bbcode = _mask_segment(full_text.substr(0, caret_index - 1), MASK_BLACK)
-			var marker_color: String = MASK_RED if draw_caret else MASK_BLACK
-			bbcode += _mask_segment(full_text.substr(caret_index - 1, 1), marker_color)
+			if draw_caret:
+				mask_colors[caret_index - 1] = MASK_RED
 
 	elif caret_at_start:
 		_set_caret_marker_after(true)
-		bbcode += _mask_segment(full_text.substr(0, start_idx), MASK_BLACK)
-		var selected_text: String = full_text.substr(start_idx, end_idx - start_idx)
+		for plain_idx in range(start_idx, end_idx):
+			mask_colors[plain_idx] = MASK_BLUE
 		if draw_caret:
-			if selected_text.substr(0, 1) == "\n":
-				bbcode += _mask_segment(" ", MASK_RED)
-				bbcode += _mask_segment(selected_text, MASK_BLUE)
+			if full_text.substr(start_idx, 1) == "\n":
+				marker_before_index = start_idx
 			else:
-				bbcode += _mask_segment(selected_text.substr(0, 1), MASK_PURPLE)
-				bbcode += _mask_segment(selected_text.substr(1), MASK_BLUE)
-		else:
-			bbcode += _mask_segment(selected_text, MASK_BLUE)
+				mask_colors[start_idx] = MASK_PURPLE
 
 	else:
-		var selected_text: String = full_text.substr(start_idx, end_idx - start_idx)
-		if draw_caret and selected_text.substr(selected_text.length() - 1, 1) == "\n":
+		for plain_idx in range(start_idx, end_idx):
+			mask_colors[plain_idx] = MASK_BLUE
+		if draw_caret and full_text.substr(end_idx - 1, 1) == "\n":
 			_set_caret_marker_after(true)
-			bbcode += _mask_segment(full_text.substr(0, start_idx), MASK_BLACK)
-			bbcode += _mask_segment(selected_text, MASK_BLUE)
-			bbcode += _mask_segment(" ", MASK_RED)
+			marker_after_index = end_idx - 1
 		else:
 			_set_caret_marker_after(false)
-			bbcode += _mask_segment(full_text.substr(0, start_idx), MASK_BLACK)
-		if draw_caret and selected_text.substr(selected_text.length() - 1, 1) != "\n":
-			bbcode += _mask_segment(selected_text.substr(0, selected_text.length() - 1), MASK_BLUE)
-			bbcode += _mask_segment(selected_text.substr(selected_text.length() - 1, 1), MASK_PURPLE)
-		elif not draw_caret:
-			bbcode += _mask_segment(selected_text, MASK_BLUE)
+			if draw_caret:
+				mask_colors[end_idx - 1] = MASK_PURPLE
 
-	mask_label.text = bbcode
+	mask_label.text = _colorize_mask_markup(
+		BBCodeUtility.strip_color_tags(text_buffer.raw_text),
+		mask_colors,
+		marker_before_index,
+		marker_after_index
+	)
+	selection_changed.emit()
+
+
+func _colorize_mask_markup(
+	raw_markup: String,
+	mask_colors: Array[String],
+	marker_before_index: int,
+	marker_after_index: int
+) -> String:
+	var result: String = ""
+	var plain_idx: int = 0
+	var index: int = 0
+	var in_tag: bool = false
+	while index < raw_markup.length():
+		var ch: String = raw_markup[index]
+		if ch == "\\" and index + 1 < raw_markup.length() and raw_markup[index + 1] in ["[", "]"]:
+			var escaped_bracket: String = raw_markup.substr(index, 2)
+			if in_tag:
+				result += escaped_bracket
+			else:
+				if plain_idx == marker_before_index:
+					result += _mask_segment(" ", MASK_RED)
+				if mask_colors[plain_idx] == MASK_BLACK:
+					result += escaped_bracket
+				else:
+					result += _mask_segment(escaped_bracket, mask_colors[plain_idx])
+				if plain_idx == marker_after_index:
+					result += _mask_segment(" ", MASK_RED)
+				plain_idx += 1
+			index += 2
+			continue
+
+		if ch == "[":
+			in_tag = true
+			result += ch
+		elif ch == "]":
+			in_tag = false
+			result += ch
+		elif in_tag:
+			result += ch
+		else:
+			if plain_idx == marker_before_index:
+				result += _mask_segment(" ", MASK_RED)
+			if mask_colors[plain_idx] == MASK_BLACK:
+				result += ch
+			else:
+				result += _mask_segment(ch, mask_colors[plain_idx])
+			if plain_idx == marker_after_index:
+				result += _mask_segment(" ", MASK_RED)
+			plain_idx += 1
+		index += 1
+	return result
 
 
 func _mask_segment(value: String, color: String) -> String:

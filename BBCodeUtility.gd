@@ -4,6 +4,60 @@ extends RefCounted
 ## Utility class providing stateless BBCode string manipulation and tag logic.
 
 
+static func strip_color_tags(full_text: String) -> String:
+	var result: String = ""
+	var in_noparse: bool = false
+	var index: int = 0
+	while index < full_text.length():
+		if (
+			full_text[index] == "\\"
+			and index + 1 < full_text.length()
+			and full_text[index + 1] in ["[", "]"]
+		):
+			result += full_text.substr(index, 2)
+			index += 2
+			continue
+		if full_text[index] != "[":
+			result += full_text[index]
+			index += 1
+			continue
+
+		var tag_end: int = _find_tag_end(full_text, index + 1)
+		if tag_end == -1:
+			result += full_text[index]
+			index += 1
+			continue
+		var raw_tag: String = full_text.substr(index, tag_end - index + 1)
+		var tag_info: Dictionary = _get_tag_info(raw_tag)
+		var tag_name: String = str(tag_info.get("name", ""))
+		var is_closing: bool = bool(tag_info.get("is_closing", false))
+		if tag_name == "color" and not in_noparse:
+			index = tag_end + 1
+			continue
+
+		result += raw_tag
+		if tag_name == "noparse":
+			in_noparse = not is_closing
+		index = tag_end + 1
+	return result
+
+
+static func _find_tag_end(full_text: String, start_index: int) -> int:
+	var index: int = start_index
+	while index < full_text.length():
+		if (
+			full_text[index] == "\\"
+			and index + 1 < full_text.length()
+			and full_text[index + 1] in ["[", "]"]
+		):
+			index += 2
+			continue
+		if full_text[index] == "]":
+			return index
+		index += 1
+	return -1
+
+
 
 ## Toggles a tag on a raw text string given a selection range.
 ## Returns a Dictionary with keys: "new_text", "selection_start", "selection_end".
@@ -207,6 +261,12 @@ static func _toggle_selection_by_plain_state(
 				for tag_idx in range(desired_stack.size() - 1, -1, -1):
 					if desired_stack[tag_idx]["open_tag"] == open_tag:
 						desired_stack.remove_at(tag_idx)
+			elif target_name == "font_size":
+				# A size change replaces active sizes rather than nesting overrides.
+				for tag_idx in range(desired_stack.size() - 1, -1, -1):
+					if desired_stack[tag_idx]["name"] == target_name:
+						desired_stack.remove_at(tag_idx)
+				desired_stack.append(synthetic_tag)
 			else:
 				var has_target: bool = false
 				for tag in desired_stack:

@@ -24,6 +24,8 @@ func run_tests() -> Array[Dictionary]:
 		{"name": "apply italic inside bold", "run": Callable(self, "_test_italic_inside_bold")},
 		{"name": "apply and remove parameterized color", "run": Callable(self, "_test_parameterized_color")},
 		{"name": "apply parameterized font size", "run": Callable(self, "_test_parameterized_font_size")},
+		{"name": "strip color tags and preserve other formatting", "run": Callable(self, "_test_strip_color_tags")},
+		{"name": "preserve literal color tags inside noparse", "run": Callable(self, "_test_strip_color_tags_noparse")},
 		{"name": "preserve escaped literal brackets", "run": Callable(self, "_test_escaped_brackets")},
 		{"name": "wrap and unwrap a list", "run": Callable(self, "_test_list_round_trip")},
 		{"name": "toggle a tag at an unformatted caret", "run": Callable(self, "_test_caret_toggle")},
@@ -194,6 +196,24 @@ func _test_parameterized_font_size() -> bool:
 		"font size output",
 		result.get("new_text"),
 		"[font_size=18]large[/font_size]"
+	)
+
+
+func _test_strip_color_tags() -> bool:
+	var raw_text: String = "[b][font_size=18][color=red]text[/color][/font_size][/b]"
+	return _expect_equal(
+		"colorless formatting",
+		BBCodeUtilityScript.strip_color_tags(raw_text),
+		"[b][font_size=18]text[/font_size][/b]"
+	)
+
+
+func _test_strip_color_tags_noparse() -> bool:
+	var raw_text: String = "[noparse][color=red]literal[/color][/noparse]"
+	return _expect_equal(
+		"literal color tags",
+		BBCodeUtilityScript.strip_color_tags(raw_text),
+		raw_text
 	)
 
 

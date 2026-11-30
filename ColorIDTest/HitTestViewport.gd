@@ -76,7 +76,7 @@ func update_hidden_text(buffer: TextBuffer) -> void:
 	if not hidden_label or not buffer:
 		return
 
-	var raw_bbcode: String = buffer.raw_text
+	var raw_bbcode: String = BBCodeUtility.strip_color_tags(buffer.raw_text)
 	var result_bbcode: String = ""
 	var plain_char_counter: int = 0
 	var in_tag: bool = false
@@ -84,6 +84,21 @@ func update_hidden_text(buffer: TextBuffer) -> void:
 	var i: int = 0
 	while i < raw_bbcode.length():
 		var ch: String = raw_bbcode[i]
+
+		if ch == "\\" and i + 1 < raw_bbcode.length() and raw_bbcode[i + 1] in ["[", "]"]:
+			var escaped_bracket: String = raw_bbcode.substr(i, 2)
+			if not in_tag and plain_char_counter < buffer.plain_text_ids.size():
+				var escaped_color: Color = ColorIDMapper.get_color_from_index(buffer, plain_char_counter)
+				var escaped_hex: String = ColorIDMapper.to_bbcode_color(escaped_color)
+				result_bbcode += (
+					"[color=" + escaped_hex + "][bgcolor=" + escaped_hex + "]"
+					+ escaped_bracket + "[/bgcolor][/color]"
+				)
+				plain_char_counter += 1
+			else:
+				result_bbcode += escaped_bracket
+			i += 2
+			continue
 
 		if ch == "[":
 			in_tag = true
