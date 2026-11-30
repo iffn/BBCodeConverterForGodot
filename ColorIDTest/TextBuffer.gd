@@ -117,20 +117,31 @@ func get_bbcode_for_plain_range(start_plain: int, end_plain: int) -> String:
 	if end_plain > plain_units.size():
 		return ""
 
-	var first_stack: Array[Dictionary] = plain_units[start_plain]["stack"]
 	var result: String = ""
-	for tag in first_stack:
-		result += str(tag["open_tag"])
+	var active_stack: Array[Dictionary] = []
 
 	for plain_idx in range(start_plain, end_plain):
 		var unit: Dictionary = plain_units[plain_idx]
-		if plain_idx > start_plain:
-			result += str(unit["prefix_markup"])
+		var desired_stack: Array[Dictionary] = unit["stack"].duplicate()
+		var common_count: int = 0
+		while (
+			common_count < active_stack.size()
+			and common_count < desired_stack.size()
+			and active_stack[common_count]["id"] == desired_stack[common_count]["id"]
+		):
+			common_count += 1
+
+		for tag_idx in range(active_stack.size() - 1, common_count - 1, -1):
+			result += str(active_stack[tag_idx]["close_tag"])
+		for tag_idx in range(common_count, desired_stack.size()):
+			result += str(desired_stack[tag_idx]["open_tag"])
+
+		active_stack = desired_stack
+		result += str(unit["prefix_markup"])
 		result += str(unit["raw_text"])
 
-	var last_stack: Array[Dictionary] = plain_units[end_plain - 1]["stack"]
-	for tag_idx in range(last_stack.size() - 1, -1, -1):
-		result += str(last_stack[tag_idx]["close_tag"])
+	for tag_idx in range(active_stack.size() - 1, -1, -1):
+		result += str(active_stack[tag_idx]["close_tag"])
 	return result
 
 
