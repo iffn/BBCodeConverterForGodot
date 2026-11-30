@@ -35,7 +35,7 @@ shader_parameter/mask_texture = SubResource("ViewportTexture_1wsbi")
 shader_parameter/selection_color = Color(0, 0.4, 0.9, 0.5)
 shader_parameter/caret_color = Color(1, 1, 1, 1)
 shader_parameter/caret_blink_speed = 2.0
-shader_parameter/caret_uv_offset = 0.009
+shader_parameter/caret_marker_after_caret = false
 
 [sub_resource type="ViewportTexture" id="ViewportTexture_caphx"]
 viewport_path = NodePath("Selection overlay")
@@ -274,7 +274,7 @@ layout_mode = 2
 theme_override_fonts/normal_font = SubResource("FontVariation_moa04")
 theme_override_styles/normal = SubResource("StyleBoxFlat_i14kk")
 bbcode_enabled = true
-text = "[color=#000000][bgcolor=#000000]First part (Black Text)[/bgcolor][/color] [color=#0000FF][bgcolor=#0000FF]Second part (Blue Text)[/bgcolor][/color][color=#FFFFFF][bgcolor=#000000]|[/bgcolor][/color]"
+text = "[color=#000000][bgcolor=#000000]First part (Black Text)[/bgcolor][/color] [color=#0000FF][bgcolor=#0000FF]Second par[/bgcolor][/color][color=#FF00FF][bgcolor=#FF00FF]t[/bgcolor][/color]"
 
 [connection signal="button_down" from="HBoxContainer/EditorPanel/VBoxContainer/Tools/Bold" to="." method="toggle_bold"]
 [connection signal="button_down" from="HBoxContainer/EditorPanel/VBoxContainer/Tools/Italic" to="." method="toggle_italic"]

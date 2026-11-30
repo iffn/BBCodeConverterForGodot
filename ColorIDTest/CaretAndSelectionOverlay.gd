@@ -1,6 +1,11 @@
 class_name CaretAndSelectionOverlay
 extends Control
 
+const MASK_BLACK := "#000000"
+const MASK_BLUE := "#0000FF"
+const MASK_RED := "#FF0000"
+const MASK_PURPLE := "#FF00FF"
+
 ## ============================================================================
 ## * Manages caret positioning and text selection states
 ## * Handles mouse clicks, dragging, and keyboard navigation (arrows/shifts)
@@ -145,43 +150,73 @@ func _update_mask_text() -> void:
 	var sel_range: Vector2i = get_selection_range()
 	var start_idx: int = sel_range.x
 	var end_idx: int = sel_range.y
-
-	var max_active_index: int = max(end_idx, caret_index)
-	var active_text: String = full_text.substr(0, max_active_index)
-
 	var bbcode: String = ""
 	var caret_at_start: bool = (selection_anchor != -1 and caret_index < selection_anchor)
+	var draw_caret: bool = has_focus()
 
 	if not has_selection():
-		var pre_caret: String = active_text.substr(0, caret_index)
-		if not pre_caret.is_empty():
-			bbcode += "[color=#000000][bgcolor=#000000]%s[/bgcolor][/color]" % pre_caret
-
-		if has_focus():
-			bbcode += "[color=#FFFFFF][bgcolor=#000000]|[/bgcolor][/color]"
+		if full_text.is_empty():
+			_set_caret_marker_after(true)
+			if draw_caret:
+				bbcode = _mask_segment(" ", MASK_RED)
+		elif caret_index == 0:
+			_set_caret_marker_after(true)
+			if draw_caret:
+				if full_text.substr(0, 1) == "\n":
+					bbcode = _mask_segment(" ", MASK_RED) + _mask_segment("\n", MASK_BLACK)
+				else:
+					bbcode = _mask_segment(full_text.substr(0, 1), MASK_RED)
+		elif full_text.substr(caret_index - 1, 1) == "\n":
+			_set_caret_marker_after(true)
+			if draw_caret:
+				bbcode = _mask_segment(full_text.substr(0, caret_index), MASK_BLACK)
+				bbcode += _mask_segment(" ", MASK_RED)
+		else:
+			_set_caret_marker_after(false)
+			bbcode = _mask_segment(full_text.substr(0, caret_index - 1), MASK_BLACK)
+			var marker_color: String = MASK_RED if draw_caret else MASK_BLACK
+			bbcode += _mask_segment(full_text.substr(caret_index - 1, 1), marker_color)
 
 	elif caret_at_start:
-		var pre_caret: String = active_text.substr(0, start_idx)
-		if not pre_caret.is_empty():
-			bbcode += "[color=#000000][bgcolor=#000000]%s[/bgcolor][/color]" % pre_caret
-
-		if has_focus():
-			bbcode += "[color=#FFFFFF][bgcolor=#000000]|[/bgcolor][/color]"
-
-		var selected_text: String = active_text.substr(start_idx, end_idx - start_idx)
-		if not selected_text.is_empty():
-			bbcode += "[color=#0000FF][bgcolor=#0000FF]%s[/bgcolor][/color]" % selected_text
+		_set_caret_marker_after(true)
+		bbcode += _mask_segment(full_text.substr(0, start_idx), MASK_BLACK)
+		var selected_text: String = full_text.substr(start_idx, end_idx - start_idx)
+		if draw_caret:
+			if selected_text.substr(0, 1) == "\n":
+				bbcode += _mask_segment(" ", MASK_RED)
+				bbcode += _mask_segment(selected_text, MASK_BLUE)
+			else:
+				bbcode += _mask_segment(selected_text.substr(0, 1), MASK_PURPLE)
+				bbcode += _mask_segment(selected_text.substr(1), MASK_BLUE)
+		else:
+			bbcode += _mask_segment(selected_text, MASK_BLUE)
 
 	else:
-		var pre_sel: String = active_text.substr(0, start_idx)
-		if not pre_sel.is_empty():
-			bbcode += "[color=#000000][bgcolor=#000000]%s[/bgcolor][/color]" % pre_sel
-
-		var selected_text: String = active_text.substr(start_idx, end_idx - start_idx)
-		if not selected_text.is_empty():
-			bbcode += "[color=#0000FF][bgcolor=#0000FF]%s[/bgcolor][/color]" % selected_text
-
-		if has_focus():
-			bbcode += "[color=#FFFFFF][bgcolor=#000000]|[/bgcolor][/color]"
+		var selected_text: String = full_text.substr(start_idx, end_idx - start_idx)
+		if draw_caret and selected_text.substr(selected_text.length() - 1, 1) == "\n":
+			_set_caret_marker_after(true)
+			bbcode += _mask_segment(full_text.substr(0, start_idx), MASK_BLACK)
+			bbcode += _mask_segment(selected_text, MASK_BLUE)
+			bbcode += _mask_segment(" ", MASK_RED)
+		else:
+			_set_caret_marker_after(false)
+			bbcode += _mask_segment(full_text.substr(0, start_idx), MASK_BLACK)
+		if draw_caret and selected_text.substr(selected_text.length() - 1, 1) != "\n":
+			bbcode += _mask_segment(selected_text.substr(0, selected_text.length() - 1), MASK_BLUE)
+			bbcode += _mask_segment(selected_text.substr(selected_text.length() - 1, 1), MASK_PURPLE)
+		elif not draw_caret:
+			bbcode += _mask_segment(selected_text, MASK_BLUE)
 
 	mask_label.text = bbcode
+
+
+func _mask_segment(value: String, color: String) -> String:
+	if value.is_empty():
+		return ""
+	return "[color=%s][bgcolor=%s]%s[/bgcolor][/color]" % [color, color, value]
+
+
+func _set_caret_marker_after(marker_after_caret: bool) -> void:
+	var overlay_material: ShaderMaterial = material as ShaderMaterial
+	if overlay_material:
+		overlay_material.set_shader_parameter("caret_marker_after_caret", marker_after_caret)
