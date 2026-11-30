@@ -289,8 +289,8 @@ func _test_click_black_pixel_search() -> bool:
 		image
 	)
 
-	var passed: bool = _expect_equal("left half searches right", left_click_index, 4)
-	passed = _expect_equal("right half selects after leftward match", right_click_index, 3) and passed
+	var passed: bool = _expect_equal("left half searches left", left_click_index, 3)
+	passed = _expect_equal("right half searches left", right_click_index, 3) and passed
 
 	image.set_pixel(8, 0, ColorIDMapperScript.get_color_from_index(buffer, 5))
 	var end_click_index: int = viewport.get_plain_index_at_position_from_image(

@@ -168,16 +168,13 @@ func get_plain_index_at_position_from_image(
 	if sampled_color.r > 0.001 or sampled_color.g > 0.001 or sampled_color.b > 0.001:
 		return -1
 
-	var direction: int = -1 if pos.x >= float(img_size.x) * 0.5 else 1
-	var scan_x: int = px + direction
+	var scan_x: int = px - 1
 	while scan_x >= 0 and scan_x < img_size.x:
 		var scan_color: Color = img.get_pixel(scan_x, py)
 		plain_index = ColorIDMapper.get_index_from_color(text_buffer, scan_color)
 		if plain_index != -1:
-			if direction < 0:
-				return mini(plain_index + 1, text_buffer.plain_text.length())
-			return plain_index
-		scan_x += direction
+			return mini(plain_index + 1, text_buffer.plain_text.length())
+		scan_x -= 1
 	return -1
 
 
