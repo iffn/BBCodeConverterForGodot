@@ -9,9 +9,9 @@ This was created with `Godot_v4.7`
 - Add the folder to you Godot resource folder.
 - Open and run `BBCodeConverter.tscn`
 
-## Smoke test
-Open `tests/TagToggleSmokeTest.tscn` in the Godot editor and press F6 to run it.
-The passing test runs on startup and appears in the list with a `1/1 passed` summary. Use **Run intentional failure demo** to add a failing check and verify the `1/2 passed` summary. Select the summary field and use Ctrl+A, Ctrl+C to copy it; failure details appear in the Output panel.
+## BBCode editing tests
+Open `tests/BBCodeEditingTests.tscn` in the Godot editor and press F6 to run it.
+The multiline report shows the pass count and each PASS/FAIL/TODO result. Select the report and use Ctrl+A, Ctrl+C to copy it. Use **Run intentional failure demo** to check failure reporting; details also appear in the Output panel.
 
 ## Architecture Diagram
 
