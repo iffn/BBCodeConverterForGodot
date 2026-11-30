@@ -19,6 +19,10 @@ var text_buffer: TextBuffer
 const DEFAULT_FONT_SIZE: int = 16
 const MIN_FONT_SIZE: int = 1
 const MAX_FONT_SIZE: int = 512
+const MAX_HISTORY_STEPS: int = 100
+
+var _undo_history: Array[Dictionary] = []
+var _redo_history: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -51,6 +55,18 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 	var key_event := event as InputEventKey
 	var ctrl: bool = key_event.ctrl_pressed or key_event.meta_pressed
+
+	if ctrl and key_event.keycode == KEY_Z:
+		if key_event.shift_pressed:
+			redo()
+		else:
+			undo()
+		get_viewport().set_input_as_handled()
+		return
+	elif ctrl and key_event.keycode == KEY_Y:
+		redo()
+		get_viewport().set_input_as_handled()
+		return
 
 	# 1. Formatting Hotkeys
 	if ctrl:
@@ -99,6 +115,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _handle_text_input(text_to_insert: String) -> void:
+	var history_state: Dictionary = _capture_history_state()
 	var sel: Vector2i = overlay.get_selection_range()
 	var insert_idx: int = overlay.caret_index
 
@@ -109,9 +126,11 @@ func _handle_text_input(text_to_insert: String) -> void:
 
 	text_buffer.insert_text_at_plain_index(insert_idx, text_to_insert)
 	overlay.set_caret_index(insert_idx + text_to_insert.length())
+	_commit_history_action(history_state)
 
 
 func _handle_backspace() -> void:
+	var history_state: Dictionary = _capture_history_state()
 	var sel: Vector2i = overlay.get_selection_range()
 
 	if sel.x != sel.y:
@@ -122,9 +141,11 @@ func _handle_backspace() -> void:
 		var target_idx: int = overlay.caret_index - 1
 		text_buffer.delete_plain_range(target_idx, overlay.caret_index)
 		overlay.set_caret_index(target_idx)
+	_commit_history_action(history_state)
 
 
 func _handle_delete() -> void:
+	var history_state: Dictionary = _capture_history_state()
 	var sel: Vector2i = overlay.get_selection_range()
 
 	if sel.x != sel.y:
@@ -133,16 +154,19 @@ func _handle_delete() -> void:
 		overlay.clear_selection()
 	elif overlay.caret_index < text_buffer.plain_text.length():
 		text_buffer.delete_plain_range(overlay.caret_index, overlay.caret_index + 1)
+	_commit_history_action(history_state)
 
 
 func apply_tag_to_selection(tag_name: String) -> void:
 	if not overlay or not text_buffer:
 		return
 
+	var history_state: Dictionary = _capture_history_state()
 	var sel: Vector2i = overlay.get_selection_range()
 	var new_sel: Vector2i = text_buffer.toggle_tag_on_range(sel.x, sel.y, tag_name)
 
 	_apply_new_selection(new_sel)
+	_commit_history_action(history_state)
 
 
 func apply_font_size(font_size: int) -> void:
@@ -156,6 +180,7 @@ func apply_font_size(font_size: int) -> void:
 		_refresh_font_size_input(true)
 		return
 
+	var history_state: Dictionary = _capture_history_state()
 	var selection: Vector2i = overlay.get_selection_range()
 	var new_selection: Vector2i = text_buffer.toggle_tag_on_range(
 		selection.x,
@@ -163,6 +188,7 @@ func apply_font_size(font_size: int) -> void:
 		"font_size=%d" % font_size
 	)
 	_apply_new_selection(new_selection)
+	_commit_history_action(history_state)
 	_refresh_font_size_input(true)
 
 
@@ -170,10 +196,12 @@ func add_list_layer() -> void:
 	if not overlay or not text_buffer:
 		return
 
+	var history_state: Dictionary = _capture_history_state()
 	var sel: Vector2i = overlay.get_selection_range()
 	var new_sel: Vector2i = text_buffer.add_list_layer(sel.x, sel.y)
 
 	_apply_new_selection(new_sel)
+	_commit_history_action(history_state)
 
 
 func toggle_bold() -> void:
@@ -212,6 +240,54 @@ func get_active_formatting() -> Array[String]:
 	if not overlay or not text_buffer:
 		return []
 	return text_buffer.get_active_tags_at_index(overlay.caret_index)
+
+
+func undo() -> void:
+	if _undo_history.is_empty() or not text_buffer or not overlay:
+		return
+
+	var current_state: Dictionary = _capture_history_state()
+	var previous_state: Dictionary = _undo_history.pop_back()
+	_redo_history.append(current_state)
+	_restore_history_state(previous_state)
+
+
+func redo() -> void:
+	if _redo_history.is_empty() or not text_buffer or not overlay:
+		return
+
+	var current_state: Dictionary = _capture_history_state()
+	var next_state: Dictionary = _redo_history.pop_back()
+	_undo_history.append(current_state)
+	_restore_history_state(next_state)
+
+
+func _capture_history_state() -> Dictionary:
+	if not text_buffer or not overlay:
+		return {}
+	return {
+		"raw_text": text_buffer.raw_text,
+		"caret_index": overlay.caret_index,
+		"selection_anchor": overlay.selection_anchor
+	}
+
+
+func _commit_history_action(previous_state: Dictionary) -> void:
+	if previous_state.is_empty() or not text_buffer:
+		return
+	if text_buffer.raw_text == str(previous_state["raw_text"]):
+		return
+
+	_undo_history.append(previous_state)
+	if _undo_history.size() > MAX_HISTORY_STEPS:
+		_undo_history.pop_front()
+	_redo_history.clear()
+
+
+func _restore_history_state(state: Dictionary) -> void:
+	text_buffer.set_raw_text(str(state["raw_text"]))
+	overlay.selection_anchor = int(state["selection_anchor"])
+	overlay.set_caret_index(int(state["caret_index"]))
 
 
 func _apply_new_selection(new_sel: Vector2i) -> void:

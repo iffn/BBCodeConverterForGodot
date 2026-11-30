@@ -298,3 +298,5 @@ text = "[color=#000000][bgcolor=#000000]First part (Black Text)[/bgcolor][/color
 [connection signal="button_down" from="HBoxContainer/EditorPanel/VBoxContainer/Tools/Alignment left" to="." method="toggle_left"]
 [connection signal="button_down" from="HBoxContainer/EditorPanel/VBoxContainer/Tools/Alignment center" to="." method="toggle_center"]
 [connection signal="button_down" from="HBoxContainer/EditorPanel/VBoxContainer/Tools/Alignment block" to="." method="toggle_fill"]
+[connection signal="button_down" from="HBoxContainer/EditorPanel/VBoxContainer/Tools/Undo" to="." method="undo"]
+[connection signal="button_down" from="HBoxContainer/EditorPanel/VBoxContainer/Tools/Redo" to="." method="redo"]

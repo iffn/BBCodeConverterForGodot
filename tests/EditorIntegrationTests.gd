@@ -2,14 +2,95 @@ extends RefCounted
 
 const FUTURE_TESTS: Array[String] = [
 	"Color picker and toolbar integration",
-	"Undo and redo for formatting edits",
 	"Atomic selection of images"
 ]
 
+const CaretOverlayScript = preload("res://BBCodeConverterForDotNetGodot/ColorIDTest/CaretAndSelectionOverlay.gd")
+const RichTextEditorScript = preload("res://BBCodeConverterForDotNetGodot/ColorIDTest/RichTextEditor.gd")
+const TextBufferScript = preload("res://BBCodeConverterForDotNetGodot/ColorIDTest/TextBuffer.gd")
+
+var assertion_failures: Array[String] = []
+var results: Array[Dictionary] = []
+
 
 func run_tests() -> Array[Dictionary]:
-	return []
+	results.clear()
+	var test_cases: Array[Dictionary] = [
+		{"name": "undo and redo text replacement", "run": Callable(self, "_test_undo_redo_text_replacement")},
+		{"name": "undo and redo formatting edits", "run": Callable(self, "_test_undo_redo_formatting")}
+	]
+	for test_case in test_cases:
+		assertion_failures.clear()
+		var passed: bool = test_case["run"].call()
+		results.append({
+			"name": str(test_case["name"]),
+			"passed": passed,
+			"failures": assertion_failures.duplicate()
+		})
+	return results
 
 
 func get_todo_tests() -> Array[String]:
 	return FUTURE_TESTS.duplicate()
+
+
+func _test_undo_redo_text_replacement() -> bool:
+	var buffer: TextBuffer = TextBufferScript.new("abc")
+	var caret_overlay: CaretAndSelectionOverlay = CaretOverlayScript.new()
+	caret_overlay.setup(buffer)
+	caret_overlay.selection_anchor = 1
+	caret_overlay.set_caret_index(2)
+
+	var editor: RichTextEditor = RichTextEditorScript.new()
+	editor.text_buffer = buffer
+	editor.overlay = caret_overlay
+	editor._handle_text_input("X")
+
+	var passed: bool = _expect_equal("edited text", buffer.plain_text, "aXc")
+	editor.undo()
+	passed = _expect_equal("undo restores text", buffer.plain_text, "abc") and passed
+	passed = _expect_equal(
+		"undo restores selection",
+		caret_overlay.get_selection_range(),
+		Vector2i(1, 2)
+	) and passed
+	editor.redo()
+	passed = _expect_equal("redo restores edit", buffer.plain_text, "aXc") and passed
+
+	editor.undo()
+	editor._handle_text_input("Y")
+	editor.redo()
+	passed = _expect_equal("new edit clears redo history", buffer.plain_text, "aYc") and passed
+	return passed
+
+
+func _test_undo_redo_formatting() -> bool:
+	var buffer: TextBuffer = TextBufferScript.new("plain")
+	var caret_overlay: CaretAndSelectionOverlay = CaretOverlayScript.new()
+	caret_overlay.setup(buffer)
+	caret_overlay.selection_anchor = 0
+	caret_overlay.set_caret_index(buffer.plain_text.length())
+
+	var editor: RichTextEditor = RichTextEditorScript.new()
+	editor.text_buffer = buffer
+	editor.overlay = caret_overlay
+	editor.apply_tag_to_selection("b")
+
+	var passed: bool = _expect_equal("formatted text", buffer.raw_text, "[b]plain[/b]")
+	editor.undo()
+	passed = _expect_equal("undo removes formatting", buffer.raw_text, "plain") and passed
+	passed = _expect_equal(
+		"undo restores formatting selection",
+		caret_overlay.get_selection_range(),
+		Vector2i(0, 5)
+	) and passed
+	editor.redo()
+	passed = _expect_equal("redo restores formatting", buffer.raw_text, "[b]plain[/b]") and passed
+	return passed
+
+
+func _expect_equal(label: String, actual: Variant, expected: Variant) -> bool:
+	if actual == expected:
+		return true
+	assertion_failures.append("%s: expected %s, got %s" % [label, expected, actual])
+	return false
