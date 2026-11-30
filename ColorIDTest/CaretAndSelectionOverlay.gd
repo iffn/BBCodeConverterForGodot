@@ -27,6 +27,7 @@ var selection_anchor: int = -1
 var preferred_x: float = -1.0
 
 var _is_dragging: bool = false
+var _word_character_regex: RegEx
 
 
 func _ready() -> void:
@@ -70,20 +71,19 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _handle_navigation_keys(event: InputEventKey) -> void:
-	# Horizontal Navigation (Left / Right)
+	var word_modifier: bool = event.ctrl_pressed or event.meta_pressed
 	if event.keycode == KEY_LEFT:
-		_handle_selection_anchor(event.shift_pressed)
-		set_caret_index(max(0, caret_index - 1))
-		_reset_preferred_x()
+		_move_caret_horizontally(-1, word_modifier, event.shift_pressed)
 		accept_event()
-
 	elif event.keycode == KEY_RIGHT:
-		_handle_selection_anchor(event.shift_pressed)
-		set_caret_index(min(text_buffer.plain_text.length(), caret_index + 1))
-		_reset_preferred_x()
+		_move_caret_horizontally(1, word_modifier, event.shift_pressed)
 		accept_event()
-
-	# Vertical Navigation (Up / Down)
+	elif event.keycode == KEY_HOME:
+		_move_caret_to_line_boundary(false, event.shift_pressed)
+		accept_event()
+	elif event.keycode == KEY_END:
+		_move_caret_to_line_boundary(true, event.shift_pressed)
+		accept_event()
 	elif event.keycode == KEY_UP:
 		_handle_selection_anchor(event.shift_pressed)
 		_move_caret_vertical(-1)
@@ -93,6 +93,72 @@ func _handle_navigation_keys(event: InputEventKey) -> void:
 		_handle_selection_anchor(event.shift_pressed)
 		_move_caret_vertical(1)
 		accept_event()
+
+
+func _move_caret_horizontally(direction: int, by_word: bool, shift_pressed: bool) -> void:
+	if not text_buffer:
+		return
+
+	var selection: Vector2i = get_selection_range()
+	var target_index: int
+	if not shift_pressed and selection.x != selection.y:
+		target_index = selection.x if direction < 0 else selection.y
+		selection_anchor = -1
+	elif by_word:
+		_handle_selection_anchor(shift_pressed)
+		target_index = _get_word_boundary(caret_index, direction)
+	else:
+		_handle_selection_anchor(shift_pressed)
+		target_index = clampi(caret_index + direction, 0, text_buffer.plain_text.length())
+
+	set_caret_index(target_index)
+	_reset_preferred_x()
+
+
+func _get_word_boundary(from_index: int, direction: int) -> int:
+	var text: String = text_buffer.plain_text
+	var index: int = from_index
+	if direction < 0:
+		while index > 0 and not _is_word_character(text.substr(index - 1, 1)):
+			index -= 1
+		while index > 0 and _is_word_character(text.substr(index - 1, 1)):
+			index -= 1
+	else:
+		while index < text.length() and _is_word_character(text.substr(index, 1)):
+			index += 1
+		while index < text.length() and not _is_word_character(text.substr(index, 1)):
+			index += 1
+	return index
+
+
+func _is_word_character(character: String) -> bool:
+	if _word_character_regex == null:
+		_word_character_regex = RegEx.new()
+		var compile_error: Error = _word_character_regex.compile("^[\\p{L}\\p{N}_]$")
+		if compile_error != OK:
+			push_error("Failed to compile word-character expression: %s" % compile_error)
+			return false
+	return _word_character_regex.search(character) != null
+
+
+func _move_caret_to_line_boundary(to_end: bool, shift_pressed: bool) -> void:
+	if not text_buffer:
+		return
+
+	_handle_selection_anchor(shift_pressed)
+	var text: String = text_buffer.plain_text
+	var target_index: int
+	if to_end:
+		var line_end: int = text.find("\n", caret_index)
+		target_index = text.length() if line_end == -1 else line_end
+	elif caret_index == 0:
+		target_index = 0
+	else:
+		var previous_line_end: int = text.rfind("\n", caret_index - 1)
+		target_index = 0 if previous_line_end == -1 else previous_line_end + 1
+
+	set_caret_index(target_index)
+	_reset_preferred_x()
 
 
 func _move_caret_vertical(direction: int) -> void:

@@ -18,7 +18,9 @@ func run_tests() -> Array[Dictionary]:
 	var test_cases: Array[Dictionary] = [
 		{"name": "undo and redo text replacement", "run": Callable(self, "_test_undo_redo_text_replacement")},
 		{"name": "undo and redo formatting edits", "run": Callable(self, "_test_undo_redo_formatting")},
-		{"name": "place caret after pasted BBCode", "run": Callable(self, "_test_paste_bbcode_caret")}
+		{"name": "place caret after pasted BBCode", "run": Callable(self, "_test_paste_bbcode_caret")},
+		{"name": "navigate by word and extend selection", "run": Callable(self, "_test_word_navigation")},
+		{"name": "navigate to line boundaries", "run": Callable(self, "_test_line_navigation")}
 	]
 	for test_case in test_cases:
 		assertion_failures.clear()
@@ -105,6 +107,46 @@ func _test_paste_bbcode_caret() -> bool:
 
 	var passed: bool = _expect_equal("pasted plain text", buffer.plain_text, "aXYbc")
 	passed = _expect_equal("caret after pasted text", caret_overlay.caret_index, 3) and passed
+	return passed
+
+
+func _test_word_navigation() -> bool:
+	var buffer: TextBuffer = TextBufferScript.new("one two_three, four")
+	var caret_overlay: CaretAndSelectionOverlay = CaretOverlayScript.new()
+	caret_overlay.setup(buffer)
+	caret_overlay.set_caret_index(0)
+
+	caret_overlay._move_caret_horizontally(1, true, false)
+	var passed: bool = _expect_equal("Ctrl+Right to next word", caret_overlay.caret_index, 4)
+	caret_overlay._move_caret_horizontally(1, true, false)
+	passed = _expect_equal("Ctrl+Right across punctuation", caret_overlay.caret_index, 15) and passed
+	caret_overlay._move_caret_horizontally(-1, true, false)
+	passed = _expect_equal("Ctrl+Left to previous word", caret_overlay.caret_index, 4) and passed
+	caret_overlay._move_caret_horizontally(1, true, true)
+	passed = _expect_equal(
+		"Shift+Ctrl+Right selection",
+		caret_overlay.get_selection_range(),
+		Vector2i(4, 15)
+	) and passed
+	return passed
+
+
+func _test_line_navigation() -> bool:
+	var buffer: TextBuffer = TextBufferScript.new("first line\nsecond line\nthird")
+	var caret_overlay: CaretAndSelectionOverlay = CaretOverlayScript.new()
+	caret_overlay.setup(buffer)
+	caret_overlay.set_caret_index(15)
+
+	caret_overlay._move_caret_to_line_boundary(false, false)
+	var passed: bool = _expect_equal("Home goes to line start", caret_overlay.caret_index, 11)
+	caret_overlay.set_caret_index(13)
+	caret_overlay._move_caret_to_line_boundary(true, true)
+	passed = _expect_equal("End goes to line end", caret_overlay.caret_index, 22) and passed
+	passed = _expect_equal(
+		"Shift+End selection",
+		caret_overlay.get_selection_range(),
+		Vector2i(13, 22)
+	) and passed
 	return passed
 
 

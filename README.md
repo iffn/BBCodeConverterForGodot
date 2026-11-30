@@ -8,6 +8,7 @@ This was created with `Godot_v4.7`
 ## How to use:
 - Add the folder to you Godot resource folder.
 - Open and run `BBCodeConverter.tscn`
+- Use Ctrl/Cmd+Left or Right to move by word, Home/End to move to the line boundaries, and hold Shift to extend the selection.
 - Use Ctrl/Cmd+C to copy selected BBCode, Ctrl/Cmd+V to paste with BBCode, and Ctrl/Cmd+Shift+V to paste as plain text.
 - Use Ctrl/Cmd+Z to undo and Ctrl/Cmd+Y or Ctrl/Cmd+Shift+Z to redo editor changes. The editor keeps up to 100 document-changing actions.
 
