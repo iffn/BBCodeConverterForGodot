@@ -11,7 +11,7 @@ This was created with `Godot_v4.7`
 
 ## BBCode editing tests
 Open `tests/BBCodeEditingTests.tscn` in the Godot editor and press F6 to run it.
-The multiline report shows the pass count and each PASS/FAIL/TODO result. Select the report and use Ctrl+A, Ctrl+C to copy it. Use **Run intentional failure demo** to check failure reporting; details also appear in the Output panel.
+The runner reports separate BBCode utility, TextBuffer, and editor integration suites. TODOs are grouped with their suite and excluded from the pass count. Select the multiline report and use Ctrl+A, Ctrl+C to copy it. Use **Run intentional failure demo** to check failure reporting.
 
 ## Architecture Diagram
 
