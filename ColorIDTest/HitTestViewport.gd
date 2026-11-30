@@ -135,7 +135,7 @@ func update_hidden_text(buffer: TextBuffer) -> void:
 
 
 ## Decodes mouse position in viewport to corresponding plain text character index
-func get_plain_index_at_position(pos: Vector2) -> int:
+func get_plain_index_at_position(pos: Vector2, search_from_black: bool = false) -> int:
 	var tex: ViewportTexture = get_texture()
 	if not tex or not text_buffer:
 		return -1
@@ -144,12 +144,41 @@ func get_plain_index_at_position(pos: Vector2) -> int:
 	if not img:
 		return -1
 
+	return get_plain_index_at_position_from_image(pos, img, search_from_black)
+
+
+func get_plain_index_at_position_from_image(
+	pos: Vector2,
+	img: Image,
+	search_from_black: bool = false
+) -> int:
+	if not img or not text_buffer:
+		return -1
+
 	var img_size: Vector2i = img.get_size()
 	var px: int = clampi(int(pos.x), 0, img_size.x - 1)
 	var py: int = clampi(int(pos.y), 0, img_size.y - 1)
 
 	var sampled_color: Color = img.get_pixel(px, py)
-	return ColorIDMapper.get_index_from_color(text_buffer, sampled_color)
+	var plain_index: int = ColorIDMapper.get_index_from_color(text_buffer, sampled_color)
+	if plain_index != -1:
+		return plain_index
+	if not search_from_black or sampled_color.a <= 0.1:
+		return -1
+	if sampled_color.r > 0.001 or sampled_color.g > 0.001 or sampled_color.b > 0.001:
+		return -1
+
+	var direction: int = -1 if pos.x >= float(img_size.x) * 0.5 else 1
+	var scan_x: int = px + direction
+	while scan_x >= 0 and scan_x < img_size.x:
+		var scan_color: Color = img.get_pixel(scan_x, py)
+		plain_index = ColorIDMapper.get_index_from_color(text_buffer, scan_color)
+		if plain_index != -1:
+			if direction < 0:
+				return mini(plain_index + 1, text_buffer.plain_text.length())
+			return plain_index
+		scan_x += direction
+	return -1
 
 
 func get_nearest_plain_index_at_position_from_image(pos: Vector2, img: Image) -> int:

@@ -26,7 +26,8 @@ func run_tests() -> Array[Dictionary]:
 		{"name": "navigate to line boundaries", "run": Callable(self, "_test_line_navigation")},
 		{"name": "scan pixels to find adjacent text line", "run": Callable(self, "_test_vertical_line_pixel_scan")},
 		{"name": "locate caret marker in selection overlay", "run": Callable(self, "_test_caret_marker_bounds")},
-		{"name": "select all plain text", "run": Callable(self, "_test_select_all_text")}
+		{"name": "select all plain text", "run": Callable(self, "_test_select_all_text")},
+		{"name": "find nearest character when clicking black", "run": Callable(self, "_test_click_black_pixel_search")}
 	]
 	for test_case in test_cases:
 		assertion_failures.clear()
@@ -262,6 +263,44 @@ func _test_select_all_text() -> bool:
 		caret_overlay.get_selection_range(),
 		Vector2i(0, buffer.plain_text.length())
 	)
+
+
+func _test_click_black_pixel_search() -> bool:
+	var buffer: TextBuffer = TextBufferScript.new("abcdef")
+	var viewport: HitTestViewport = HitTestViewportScript.new()
+	viewport.text_buffer = buffer
+	var image: Image = Image.create(10, 1, false, Image.FORMAT_RGBA8)
+	image.fill(Color.BLACK)
+	image.set_pixel(2, 0, ColorIDMapperScript.get_color_from_index(buffer, 2))
+	image.set_pixel(8, 0, ColorIDMapperScript.get_color_from_index(buffer, 4))
+
+	var left_click_index: int = viewport.get_plain_index_at_position_from_image(
+		Vector2(4, 0),
+		image,
+		true
+	)
+	var right_click_index: int = viewport.get_plain_index_at_position_from_image(
+		Vector2(6, 0),
+		image,
+		true
+	)
+	var no_search_index: int = viewport.get_plain_index_at_position_from_image(
+		Vector2(4, 0),
+		image
+	)
+
+	var passed: bool = _expect_equal("left half searches right", left_click_index, 4)
+	passed = _expect_equal("right half selects after leftward match", right_click_index, 3) and passed
+
+	image.set_pixel(8, 0, ColorIDMapperScript.get_color_from_index(buffer, 5))
+	var end_click_index: int = viewport.get_plain_index_at_position_from_image(
+		Vector2(9, 0),
+		image,
+		true
+	)
+	passed = _expect_equal("leftward match clamps to text end", end_click_index, 6) and passed
+	passed = _expect_equal("default lookup does not search", no_search_index, -1) and passed
+	return passed
 
 
 func _expect_equal(label: String, actual: Variant, expected: Variant) -> bool:

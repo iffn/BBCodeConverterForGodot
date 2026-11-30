@@ -46,7 +46,7 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			grab_focus()
-			var idx: int = hit_test_viewport.get_plain_index_at_position(event.position)
+			var idx: int = hit_test_viewport.get_plain_index_at_position(event.position, true)
 			if idx != -1:
 				preferred_x = event.position.x
 				set_caret_index(idx)
