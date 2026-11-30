@@ -15,7 +15,8 @@ static func toggle_tag(
 	encase: String
 ) -> Dictionary:
 	var open_tag: String = "[" + encase + "]"
-	var close_tag: String = "[/" + encase + "]"
+	var target_info: Dictionary = _get_tag_info(open_tag)
+	var close_tag: String = "[/" + str(target_info.get("name", encase)) + "]"
 
 	# If the raw selection length accidentally swallowed a trailing closing tag, trim it
 	var selected_text: String = full_text.substr(sel_start, selected_length)
@@ -28,9 +29,9 @@ static func toggle_tag(
 	var result: Dictionary
 
 	if not has_selection:
-		result = _toggle_tag_at_caret(full_text, sel_start, encase, open_tag, close_tag)
+		result = _toggle_tag_at_caret(full_text, sel_start, open_tag, close_tag)
 	else:
-		result = _toggle_selection_by_plain_state(full_text, sel_start, sel_end, open_tag, close_tag)
+		result = _toggle_selection_by_plain_state(full_text, sel_start, sel_end, open_tag)
 
 	return result
 
@@ -116,15 +117,42 @@ static func within_tag(index: int, text: String, element: String) -> bool:
 static func _toggle_tag_at_caret(
 	full_text: String,
 	caret_pos: int,
-	encase: String,
 	open_tag: String,
 	close_tag: String
 ) -> Dictionary:
-	var is_within: bool = within_tag(caret_pos, full_text, encase)
-	var insert_text: String = close_tag + open_tag if is_within else open_tag + close_tag
+	var parsed: Dictionary = _parse_bbcode_units(full_text)
+	var units: Array[Dictionary] = parsed["units"]
+	var current_stack: Array[Dictionary] = _get_stack_at_raw_index(caret_pos, units, parsed["final_stack"])
+	var is_within: bool = false
+	for tag in current_stack:
+		if tag["open_tag"] == open_tag:
+			is_within = true
+			break
+
+	var insert_text: String = ""
+	var caret_offset: int = 0
+	if is_within:
+		var retained_stack: Array[Dictionary] = []
+		for tag in current_stack:
+			if tag["open_tag"] != open_tag:
+				retained_stack.append(tag)
+
+		for tag_index in range(current_stack.size() - 1, -1, -1):
+			insert_text += str(current_stack[tag_index]["close_tag"])
+		for tag in retained_stack:
+			insert_text += str(tag["open_tag"])
+		caret_offset = insert_text.length()
+		for tag_index in range(retained_stack.size() - 1, -1, -1):
+			insert_text += str(retained_stack[tag_index]["close_tag"])
+		for tag in current_stack:
+			insert_text += str(tag["open_tag"])
+	else:
+		insert_text = open_tag
+		caret_offset = open_tag.length()
+		insert_text += close_tag
+
 	var new_text: String = full_text.insert(caret_pos, insert_text)
-	var first_tag: String = close_tag if is_within else open_tag
-	var caret: int = caret_pos + first_tag.length()
+	var caret: int = caret_pos + caret_offset
 
 	return {
 		"new_text": new_text,
@@ -137,95 +165,106 @@ static func _toggle_selection_by_plain_state(
 	full_text: String,
 	raw_start: int,
 	raw_end: int,
-	open_tag: String,
-	close_tag: String
+	open_tag: String
 ) -> Dictionary:
-	var plain_units: Array = []
-	var original_active: Array = []
-	var tag_active: bool = false
-	var i: int = 0
-
-	while i < full_text.length():
-		var ch: String = full_text[i]
-
-		if ch == "\\" and i + 1 < full_text.length() and full_text[i + 1] in ["[", "]"]:
-			plain_units.append({
-				"raw_index": i,
-				"raw_text": full_text.substr(i, 2)
-			})
-			original_active.append(tag_active)
-			i += 2
-			continue
-
-		if ch == "[":
-			var tag_end: int = full_text.find("]", i + 1)
-			if tag_end != -1:
-				var raw_tag: String = full_text.substr(i, tag_end - i + 1)
-				if raw_tag == open_tag:
-					tag_active = true
-				elif raw_tag == close_tag:
-					tag_active = false
-				i = tag_end + 1
-				continue
-
-		plain_units.append({
-			"raw_index": i,
-			"raw_text": ch
-		})
-		original_active.append(tag_active)
-		i += 1
-
+	var parsed: Dictionary = _parse_bbcode_units(full_text)
+	var plain_units: Array[Dictionary] = parsed["units"]
 	var plain_start: int = _raw_index_to_plain_index(raw_start, plain_units)
 	var plain_end: int = _raw_index_to_plain_index(raw_end, plain_units)
 	plain_start = clampi(plain_start, 0, plain_units.size())
 	plain_end = clampi(plain_end, plain_start, plain_units.size())
 
+	var target_info: Dictionary = _get_tag_info(open_tag)
+	var target_name: String = str(target_info.get("name", ""))
 	var remove_tag: bool = plain_end > plain_start
-	if remove_tag:
-		for plain_idx in range(plain_start, plain_end):
-			if not original_active[plain_idx]:
-				remove_tag = false
+	for plain_idx in range(plain_start, plain_end):
+		var found_target: bool = false
+		for tag in plain_units[plain_idx]["stack"]:
+			if tag["open_tag"] == open_tag:
+				found_target = true
 				break
+		if not found_target:
+			remove_tag = false
+			break
 
-	var desired_active: Array = []
-	for plain_idx in range(plain_units.size()):
-		var desired: bool = bool(original_active[plain_idx])
-		if plain_idx >= plain_start and plain_idx < plain_end:
-			desired = not remove_tag
-		desired_active.append(desired)
-
+	var next_tag_id: int = int(parsed["next_tag_id"])
+	var synthetic_tag: Dictionary = {
+		"id": next_tag_id,
+		"name": target_name,
+		"open_tag": open_tag,
+		"close_tag": "[/" + target_name + "]"
+	}
 	var result_text: String = ""
-	var target_active: bool = false
-	var plain_idx: int = 0
-	var selection_start: int = plain_start
-	var selection_end: int = plain_end
-	var found_selection_start: bool = false
-	var found_selection_end: bool = false
-	i = 0
+	var active_stack: Array[Dictionary] = []
+	var selection_start: int = 0
+	var selection_end: int = 0
+
+	for plain_idx in range(plain_units.size()):
+		var unit: Dictionary = plain_units[plain_idx]
+		var desired_stack: Array[Dictionary] = unit["stack"].duplicate()
+		if plain_idx >= plain_start and plain_idx < plain_end:
+			if remove_tag:
+				for tag_idx in range(desired_stack.size() - 1, -1, -1):
+					if desired_stack[tag_idx]["open_tag"] == open_tag:
+						desired_stack.remove_at(tag_idx)
+			else:
+				var has_target: bool = false
+				for tag in desired_stack:
+					if tag["open_tag"] == open_tag:
+						has_target = true
+						break
+				if not has_target:
+					desired_stack.append(synthetic_tag)
+
+		var common_count: int = 0
+		while (
+			common_count < active_stack.size()
+			and common_count < desired_stack.size()
+			and active_stack[common_count]["id"] == desired_stack[common_count]["id"]
+		):
+			common_count += 1
+
+		for tag_idx in range(active_stack.size() - 1, common_count - 1, -1):
+			result_text += str(active_stack[tag_idx]["close_tag"])
+		for tag_idx in range(common_count, desired_stack.size()):
+			result_text += str(desired_stack[tag_idx]["open_tag"])
+
+		active_stack = desired_stack
+		result_text += str(unit["prefix_markup"])
+		if plain_idx == plain_start:
+			selection_start = result_text.length()
+		result_text += str(unit["raw_text"])
+		if plain_idx == plain_end - 1:
+			selection_end = result_text.length()
+
+	result_text += str(parsed["trailing_markup"])
+	for tag_idx in range(active_stack.size() - 1, -1, -1):
+		result_text += str(active_stack[tag_idx]["close_tag"])
+
+	return {
+		"new_text": result_text,
+		"selection_start": selection_start,
+		"selection_end": selection_end
+	}
+
+
+static func _parse_bbcode_units(full_text: String) -> Dictionary:
+	var units: Array[Dictionary] = []
+	var tag_stack: Array[Dictionary] = []
+	var pending_markup: String = ""
+	var next_tag_id: int = 0
+	var i: int = 0
 
 	while i < full_text.length():
 		var ch: String = full_text[i]
-
 		if ch == "\\" and i + 1 < full_text.length() and full_text[i + 1] in ["[", "]"]:
-			if plain_idx < plain_units.size():
-				while target_active != bool(desired_active[plain_idx]):
-					if bool(desired_active[plain_idx]):
-						result_text += open_tag
-						target_active = true
-					else:
-						result_text += close_tag
-						target_active = false
-
-			if plain_idx == plain_start:
-				selection_start = result_text.length()
-				found_selection_start = true
-
-			result_text += full_text.substr(i, 2)
-			plain_idx += 1
-
-			if plain_idx == plain_end:
-				selection_end = result_text.length()
-				found_selection_end = true
+			units.append({
+				"raw_index": i + 1,
+				"raw_text": full_text.substr(i, 2),
+				"prefix_markup": pending_markup,
+				"stack": tag_stack.duplicate()
+			})
+			pending_markup = ""
 			i += 2
 			continue
 
@@ -233,136 +272,107 @@ static func _toggle_selection_by_plain_state(
 			var tag_end: int = full_text.find("]", i + 1)
 			if tag_end != -1:
 				var raw_tag: String = full_text.substr(i, tag_end - i + 1)
-				if raw_tag == open_tag or raw_tag == close_tag:
+				var tag_info: Dictionary = _get_tag_info(raw_tag)
+				if not tag_info.is_empty():
+					var tag_name: String = str(tag_info["name"])
+					if bool(tag_info["is_closing"]):
+						var matching_index: int = -1
+						for tag_idx in range(tag_stack.size() - 1, -1, -1):
+							if tag_stack[tag_idx]["name"] == tag_name:
+								matching_index = tag_idx
+								break
+						if matching_index != -1:
+							tag_stack.remove_at(matching_index)
+					elif tag_name in ["br", "hr", "lb", "rb"]:
+						pending_markup += raw_tag
+					else:
+						tag_stack.append({
+							"id": next_tag_id,
+							"name": tag_name,
+							"open_tag": raw_tag,
+							"close_tag": "[/" + tag_name + "]"
+						})
+						next_tag_id += 1
 					i = tag_end + 1
 					continue
-				result_text += raw_tag
+				pending_markup += raw_tag
 				i = tag_end + 1
 				continue
 
-		if plain_idx < plain_units.size():
-			while target_active != bool(desired_active[plain_idx]):
-				if bool(desired_active[plain_idx]):
-					result_text += open_tag
-					target_active = true
-				else:
-					result_text += close_tag
-					target_active = false
-
-			if plain_idx == plain_start:
-				selection_start = result_text.length()
-				found_selection_start = true
-
-			result_text += ch
-			plain_idx += 1
-
-			if plain_idx == plain_end:
-				selection_end = result_text.length()
-				found_selection_end = true
+		units.append({
+			"raw_index": i,
+			"raw_text": ch,
+			"prefix_markup": pending_markup,
+			"stack": tag_stack.duplicate()
+		})
+		pending_markup = ""
 		i += 1
 
-	if target_active:
-		result_text += close_tag
-
-	if not found_selection_start:
-		selection_start = result_text.length()
-	if not found_selection_end:
-		selection_end = selection_start
-
 	return {
-		"new_text": result_text,
-		"selection_start": clampi(selection_start, 0, result_text.length()),
-		"selection_end": clampi(selection_end, 0, result_text.length())
+		"units": units,
+		"final_stack": tag_stack,
+		"trailing_markup": pending_markup,
+		"next_tag_id": next_tag_id
 	}
 
 
-static func _raw_index_to_plain_index(raw_idx: int, plain_units: Array) -> int:
+static func _get_tag_info(raw_tag: String) -> Dictionary:
+	if raw_tag.length() < 3 or not raw_tag.begins_with("[") or not raw_tag.ends_with("]"):
+		return {}
+
+	var body: String = raw_tag.substr(1, raw_tag.length() - 2)
+	var is_closing: bool = body.begins_with("/")
+	if is_closing:
+		body = body.substr(1)
+
+	var name_end: int = body.length()
+	for delimiter in ["=", " ", "\t", "\n"]:
+		var delimiter_index: int = body.find(delimiter)
+		if delimiter_index != -1:
+			name_end = min(name_end, delimiter_index)
+
+	var tag_name: String = body.substr(0, name_end)
+	if tag_name.is_empty():
+		return {}
+	var attributes: String = body.substr(name_end)
+	if is_closing and not attributes.is_empty():
+		return {}
+	if not is_closing and not attributes.is_empty() and not attributes.contains("="):
+		return {}
+
+	for char_idx in range(tag_name.length()):
+		var code: int = tag_name.unicode_at(char_idx)
+		var valid_char: bool = (
+			(code >= 65 and code <= 90)
+			or (code >= 97 and code <= 122)
+			or (code >= 48 and code <= 57)
+			or code == 95
+			or code == 45
+		)
+		if not valid_char:
+			return {}
+
+	return {
+		"name": tag_name.to_lower(),
+		"is_closing": is_closing
+	}
+
+
+static func _get_stack_at_raw_index(
+	raw_idx: int,
+	units: Array[Dictionary],
+	final_stack: Array[Dictionary]
+) -> Array[Dictionary]:
+	for unit in units:
+		if int(unit["raw_index"]) >= raw_idx:
+			return unit["stack"].duplicate()
+	return final_stack.duplicate()
+
+
+static func _raw_index_to_plain_index(raw_idx: int, plain_units: Array[Dictionary]) -> int:
 	var plain_idx: int = 0
 	for unit in plain_units:
 		if int(unit["raw_index"]) >= raw_idx:
 			break
 		plain_idx += 1
 	return plain_idx
-
-
-static func _strip_edge_tags(
-	full_text: String,
-	sel_start: int,
-	selected_text: String,
-	open_tag: String,
-	close_tag: String
-) -> Dictionary:
-	var stripped: String = selected_text.substr(
-		open_tag.length(),
-		selected_text.length() - open_tag.length() - close_tag.length()
-	)
-	var new_text: String = full_text.erase(sel_start, selected_text.length()).insert(sel_start, stripped)
-
-	return {
-		"new_text": new_text,
-		"selection_start": sel_start,
-		"selection_end": sel_start + stripped.length()
-	}
-
-
-static func _strip_adjacent_tags(
-	full_text: String,
-	sel_start: int,
-	sel_end: int,
-	selected_length: int,
-	open_tag: String,
-	close_tag: String
-) -> Dictionary:
-	var new_text: String = full_text.erase(sel_end, close_tag.length()).erase(sel_start - open_tag.length(), open_tag.length())
-	var new_start: int = sel_start - open_tag.length()
-
-	return {
-		"new_text": new_text,
-		"selection_start": new_start,
-		"selection_end": new_start + selected_length
-	}
-
-
-static func _strip_inner_and_wrap(
-	full_text: String,
-	sel_start: int,
-	selected_text: String,
-	_encase: String,
-	open_tag: String,
-	close_tag: String
-) -> Dictionary:
-	var inner_stripped: String = selected_text.replace(open_tag, "").replace(close_tag, "")
-	var wrapped: String = open_tag + inner_stripped + close_tag
-	var new_text: String = full_text.erase(sel_start, selected_text.length()).insert(sel_start, wrapped)
-	var inner_start: int = sel_start + open_tag.length()
-
-	return {
-		"new_text": new_text,
-		"selection_start": inner_start,
-		"selection_end": inner_start + inner_stripped.length()
-	}
-
-
-static func _close_and_reopen_around(
-	full_text: String,
-	sel_start: int,
-	selected_text: String,
-	encase: String,
-	open_tag: String,
-	close_tag: String
-) -> Dictionary:
-	var is_inside: bool = within_tag(sel_start, full_text, encase)
-	var modified_text: String = (
-		close_tag + selected_text + open_tag
-		if is_inside
-		else open_tag + selected_text + close_tag
-	)
-	var new_text: String = full_text.erase(sel_start, selected_text.length()).insert(sel_start, modified_text)
-	var lead_tag: String = close_tag if is_inside else open_tag
-	var final_start: int = sel_start + lead_tag.length()
-
-	return {
-		"new_text": new_text,
-		"selection_start": final_start,
-		"selection_end": final_start + selected_text.length()
-	}
