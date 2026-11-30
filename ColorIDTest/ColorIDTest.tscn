@@ -96,6 +96,7 @@ layout_mode = 2
 icon = ExtResource("5_bsfep")
 
 [node name="More fonts" parent="HBoxContainer/EditorPanel/VBoxContainer/Tools" unique_id=1794951604 instance=ExtResource("2_qkvdn")]
+visible = false
 layout_mode = 2
 icon = ExtResource("6_pcwyy")
 
@@ -116,18 +117,22 @@ layout_mode = 2
 icon = ExtResource("10_js62u")
 
 [node name="Paragraph" parent="HBoxContainer/EditorPanel/VBoxContainer/Tools" unique_id=1745454421 instance=ExtResource("2_qkvdn")]
+visible = false
 layout_mode = 2
 icon = ExtResource("11_vdsbw")
 
 [node name="Link" parent="HBoxContainer/EditorPanel/VBoxContainer/Tools" unique_id=2128148859 instance=ExtResource("2_qkvdn")]
+visible = false
 layout_mode = 2
 icon = ExtResource("12_80ttl")
 
 [node name="Image" parent="HBoxContainer/EditorPanel/VBoxContainer/Tools" unique_id=753966783 instance=ExtResource("2_qkvdn")]
+visible = false
 layout_mode = 2
 icon = ExtResource("13_yuub4")
 
 [node name="More links" parent="HBoxContainer/EditorPanel/VBoxContainer/Tools" unique_id=841921098 instance=ExtResource("2_qkvdn")]
+visible = false
 layout_mode = 2
 icon = ExtResource("6_pcwyy")
 
@@ -140,6 +145,7 @@ layout_mode = 2
 icon = ExtResource("15_implj")
 
 [node name="History" parent="HBoxContainer/EditorPanel/VBoxContainer/Tools" unique_id=1336660461 instance=ExtResource("2_qkvdn")]
+visible = false
 layout_mode = 2
 icon = ExtResource("6_pcwyy")
 
@@ -153,10 +159,10 @@ text = "Font size"
 [node name="FontSizeInput" type="LineEdit" parent="HBoxContainer/EditorPanel/VBoxContainer/FontSizeControls" unique_id=1557217018]
 custom_minimum_size = Vector2(64, 0)
 layout_mode = 2
-max_length = 3
-placeholder_text = "Mixed"
-text = "16"
 tooltip_text = "Font size in points. Mixed sizes are shown as blank."
+text = "16"
+placeholder_text = "Mixed"
+max_length = 3
 
 [node name="Visible text" type="RichTextLabel" parent="HBoxContainer/EditorPanel/VBoxContainer" unique_id=250519507]
 custom_minimum_size = Vector2(500, 300)
@@ -175,6 +181,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+scale = Vector2(1.0045872, 1)
 focus_mode = 2
 texture = SubResource("ViewportTexture_caphx")
 script = ExtResource("1_xkx6d")
@@ -295,6 +302,7 @@ text = "[color=#000000][bgcolor=#000000]First part (Black Text)[/bgcolor][/color
 [connection signal="button_down" from="HBoxContainer/EditorPanel/VBoxContainer/Tools/Bold" to="." method="toggle_bold"]
 [connection signal="button_down" from="HBoxContainer/EditorPanel/VBoxContainer/Tools/Italic" to="." method="toggle_italic"]
 [connection signal="button_down" from="HBoxContainer/EditorPanel/VBoxContainer/Tools/Strikethrough" to="." method="toggle_strikethrough"]
+[connection signal="button_down" from="HBoxContainer/EditorPanel/VBoxContainer/Tools/Bullet list" to="." method="add_list_layer"]
 [connection signal="button_down" from="HBoxContainer/EditorPanel/VBoxContainer/Tools/Alignment left" to="." method="toggle_left"]
 [connection signal="button_down" from="HBoxContainer/EditorPanel/VBoxContainer/Tools/Alignment center" to="." method="toggle_center"]
 [connection signal="button_down" from="HBoxContainer/EditorPanel/VBoxContainer/Tools/Alignment block" to="." method="toggle_fill"]
